@@ -1,0 +1,437 @@
+# Raasta: a light tray app for zapret that ranks strategies on your own sites and falls back on its own
+
+**Path:** Spec first, built in a new session from the plan
+([2026-12-13-raasta-tray.md](../plans/2026-12-13-raasta-tray.md)).
+**Status:** approved 2026-12-13, with the user's changes: copy zapret2-gui's strategy
+catalogue, add a PTCL profile from our scan, rank on first start and on demand, test
+sites set by the user, and RAM as the top constraint.
+**Mode:** new build.
+What **stays** from Sluis (`upstream/sluis`, commit `424218a`, GPL-3.0+): the site
+checker (`crates/scan/src/probe.rs`: curl prober, result mapping, encrypted DNS check)
+and the ranking logic in `crates/scan/src/engine.rs` (diagnose, "every blocked site,
+every round, nothing broken", rank). The app shell comes from thinkvision-control (your
+repo): tray, single instance, efficiency mode, theme and controls, window dropped on
+close, installer. From zapret2-gui only **data** is taken (strategy arguments, lists,
+blobs), no code. Everything else is built as described here.
+
+## Why build it
+
+zapret2-gui (mqclass, v1.6.0) works on PTCL and has most of the features, but
+(from the owner's research notes, kept locally and not in the repo):
+
+- **RAM:** 409 MB working set and 280 MB private sitting idle in the tray, and about
+  677 MB with the bypass on. Many Pakistani PCs can't spare half a GB.
+- **Auto-pick tests only YouTube and Discord,** never the user's own sites.
+- **Closing the GUI** from Task Manager leaves the engine running with no way to stop
+  it. A second launch starts a second copy.
+
+Raasta keeps its strategies and fixes those three.
+
+## Calls (decided)
+
+| # | Call | Decision | Alternative not taken |
+|---|---|---|---|
+| D0 | Engine | **zapret2 only: `winws2.exe`** (user, 2026-12-13). The catalogue holds zapret2-gui's zapret2 strategies (the kinlay0 set, which is Flowseal's presets rewritten for zapret2, plus the zapret2 Lua presets) and the PTCL group. zapret2-gui's 5 Flowseal presets run on zapret v1 `winws.exe` and are **left out**, including "Flowseal ALT", which opened DeviantArt here. Each catalogue entry still carries `engine = "winws2"`, so v1 can be added back if ranking ever finds nothing that works | Shipping `winws.exe` too, for the exact Flowseal presets (a second download and its own DLL) |
+| D1 | RAM budget | In the tray **≤ 35 MB working set and ≤ 10 MB private** for Raasta itself. With the window open, no more than thinkvision-control with its window open, plus 10%. `.exe` ≤ 12 MB. No WebView or browser engine. The engine is counted separately (`winws` measured at 12.7 MB) | — |
+| D2 | Toolkit | Rust + Slint 1.18.1, software renderer, Slint's own tray: thinkvision-control's setup and release profile | Tauri (WebView2 is where zapret2-gui's RAM goes) |
+| D3 | Admin rights | The whole app runs elevated (manifest). "Start with Windows" uses a highest-privileges Task Scheduler logon task, so there's no UAC prompt at logon | A SYSTEM helper service plus a named pipe (two processes, more code) |
+| D4 | Editing | Sites are edited in the app. Strategies and settings live in TOML. Advanced → "Open config folder" | An in-app strategy editor |
+| D5 | Licence | GPL-3.0-or-later (Sluis port). Copied strategy data and fake-payload blobs from zapret2-gui, Flowseal and kinlay0 are MIT, kept with attribution in `ATTRIBUTION.md` | — |
+| D6 | Engine lifetime | Engines are children on a Job Object with kill-on-close, so ending Raasta in any way (Quit, crash, Task Manager) ends the engine and traffic goes direct | A detached service (zapret2-gui's behaviour, the cause of the Task Manager bug) |
+| D7 | Branches | **`main` holds released code only; all development happens on `dev`** (owner, 2026-12-13). A release is a pull request from `dev` into `main`, then a tag `vX.Y.Z` on `main` | Trunk-only `main` |
+| D8 | Distribution | thinkvision-control's path: an Inno Setup installer built by GitHub Actions on the tag, attached to the GitHub release with `SHA256SUMS.txt`, then winget as `MrErrorSan.Raasta` (like `MrErrorSan.ThinkVisionControl`, winget-pkgs PR #447030). Unlike tvc, later winget updates are automated (tvc's 0.0.8 manifest was never submitted) | Microsoft Store; Scoop only |
+| D9 | Engine files vs winget | **OPEN, the owner decides before 0.0.2.** winget policy 1.2.1 bars downloading code that changes behaviour. A2 downloads zapret2/WinDivert at first run, pinned by SHA-256. The choice is to keep the download and disclose it, or to bundle the pinned files in the installer | — |
+| D10 | Release order | **Development first, submission second** (owner, 2026-12-13). `0.0.1` is the test release: it proves the app and the release pipeline, with no winget work required. `0.0.2` makes the winget fixes (A24, D9), and only when they're all in is `0.0.2` submitted to winget. winget checks never block development work before then | Making winget rules a gate from the first commit |
+
+## Intent
+
+One click, like WARP: press Connect and blocked sites open. Underneath, Raasta runs
+the strategy that **ranked best on your own test sites on this line**. When it stops
+working, it moves down the ranked list on its own (if fallback is on). "Find the best method" checks
+every method again whenever you want.
+
+**What it is not:** a VPN. Your IP doesn't change, and the ISP can still see which sites
+you visit. It defeats blocks based on the site name (DPI). IP blocks are out of scope.
+
+## Goals
+
+- Connect and Disconnect in one click, from the window or the tray.
+- Every zapret2-gui strategy, plus a PTCL profile from our scan, in one catalogue.
+- Rank all of them against the user's test sites on first start, and on "Find the best method".
+- Fallback down the ranked list when health checks fail.
+- RAM within D1. A clean, simple screen.
+
+## Non-goals (v1)
+
+- ByeDPI, proxy mode, tunnels or VPNs; Telegram bridge, DNS switcher, speed test,
+  per-app routing (zapret2-gui extras).
+- Learning blocked sites automatically (zapret2-gui's auto hostlist). Planned for v1.1.
+- Linux and macOS builds; translations; auto-update.
+
+## Anti-goals
+
+- Never leave the machine without internet: any exit of Raasta ends its engines (D6).
+- Never run an engine file, Lua file or blob whose SHA-256 doesn't match the pinned list.
+- Never report *Connected* without checking: green only after the test sites open.
+- Never fight another zapret: if a `winws` or `winws2` that Raasta didn't start is
+  running (for example zapret2-gui), refuse to connect or rank, and say which process it
+  is.
+- Never run two copies of Raasta: a second launch shows the first one's window.
+
+## Acceptance lines
+
+- **A1 Connect.** One click starts the top-ranked strategy (or the pinned one) on its
+  engine, then checks the test sites. *Connected* (green) only when every test site gets
+  through. Otherwise, if fallback is on, A5 runs. *Disconnect* ends the engine.
+  - While connecting, the main window says only "Connecting…", naming no sites.
+  - **Connected, but not every test site opens** (a pinned method, or fallback off or
+    exhausted):
+    - The state stays *Connected*, with a warning: "Not all your test sites open", and a
+      line naming them.
+    - Two actions: **Try again** (re-check with the same method) and **Find the best
+      method**.
+    - The tray shows a warning badge.
+
+  (Owner, 2026-12-13.)
+- **A19 Speed colours.** Every site result and method speed uses three levels. The
+  colour is always paired with the time in ms, and the "Using" row also shows the word:
+  - green "Fast" under 200 ms;
+  - yellow "A little slow" from 200 to 499 ms;
+  - red "Slow" from 500 ms.
+
+  This applies to the test-site tiles, the "Using" row and Choose ▾. A blocked site uses
+  a separate red ✕ with "Blocked", never a speed colour. (Owner, 2026-12-13.)
+- **A20 App scale.** Preferences → General has "Size of Raasta":
+  - Choices: 0.9×, 1× (the default), 1.1×, 1.25× and 1.5×.
+  - It scales everything in both windows, multiplying the fixed main-window size and
+    Preferences' minimum and maximum. It works on top of Windows display scaling.
+  - A choice that would make the main window bigger than the screen's work area is
+    disabled.
+  - It's stored as `ui_scale` in `config.toml`.
+  - Picking a new value shows **Apply** ("Raasta's windows will reopen at the new size.
+    The connection stays on."). Apply closes and reopens Raasta's windows at the new
+    scale. The engine keeps running, and the app is **never restarted**: a restart would
+    bring up a UAC prompt, because Raasta runs elevated. If the build shows the scale can
+    change on an open window, Apply may become instant (plan Q5).
+
+  (Owner, 2026-12-13.)
+- **A2 Setup.** On first run it downloads the pinned zapret2 v1.0.8 release archive
+  into `%ProgramData%\Raasta\engine\`, checks the archive and every extracted file
+  (`winws2.exe`, `WinDivert.dll`, `WinDivert64.sys`, `cygwin1.dll` if present, `lua/*`)
+  against `data/pinned.toml`, and refuses on any mismatch.
+  It says plainly that WinDivert is a kernel driver **before** the download starts.
+  Vendored blobs and lists ship inside the app. Failures each get their own message
+  with Retry:
+  - "Couldn't download" (offline, or GitHub unreachable);
+  - "Your antivirus removed a file" (with how to allow it);
+  - "The download was damaged" (a hash mismatch; nothing is changed).
+- **A3 Catalogue.** `data/strategies.toml` holds every zapret2-gui v1.6.0 strategy that
+  runs on `winws2` (the kinlay0 set and the zapret2 Lua presets; not the 5 Flowseal v1
+  presets, per D0), each with its engine and arguments, plus a **PTCL** group (A12). Placeholders (`{bin}`, `{lists}`, `{lua}`,
+  `{blobs}`, `{game_tcp}`, `{game_udp}`) are filled in at launch. A strategy with an
+  unknown placeholder or a missing file is rejected when the catalogue loads.
+- **A4 Test sites** (Preferences, Method card). The sites that ranking and health checks
+  open. Defaults: `www.deviantart.com`, `x.com`, `www.youtube.com`, `discord.com`.
+  - Each is first checked **without** any bypass and labelled "Blocked" or "Opens
+    without Raasta".
+  - They're shown as tiles. **Each tile shows its own result and has its own remove
+    button, so a site is added, checked and removed in the same place.** (Owner,
+    2026-12-13.)
+- **A14 Sites: one mode, one list** (Preferences, Sites card). This replaces the
+  earlier "Bypass these sites" and "Never bypass" pair (owner, 2026-12-13). The mode is a
+  segmented control with one line describing it:
+  - **All sites except these** (the default): the trick runs on all port 80/443 traffic
+    (no `--hostlist`). The list holds the sites to leave alone, written to
+    `list-exclude-user.txt` and read as `--hostlist-exclude`. A test site can't be added
+    here: "This is one of your test sites. Remove it there first."
+  - **Only these sites:** the trick runs only on the list, written to
+    `list-general-user.txt` and read as `--hostlist`. The blocked test sites are always
+    included, marked "added automatically".
+  - **Each mode keeps its own list** ("Leave these alone" and "Your sites"), so
+    switching modes never turns an excluded bank into a site to bypass. The UI says
+    "Each mode keeps its own list". (Owner accepted, 2026-12-13.)
+  - Changes apply right away: the engine restarts with the same method, then the sites
+    are re-checked.
+  - The catalogue import **removes `--ipset` and the shipped hostlists** from every
+    strategy, so the mode is honest. Each profile gets only the mode's one argument.
+- **A16 "No bypass needed".** When every test site opens without Raasta, the main
+  window says so ("Your test sites already open on this connection") and offers **Turn
+  on anyway**.
+- **A17 Collapsed by default.** The site list starts collapsed. The ranked methods sit
+  behind **Choose ▾**, not on screen.
+- **A15 Window sizes** (owner, 2026-12-13).
+  - The **main window** is fixed at 360×520 logical px, with no maximize and no resize.
+    When the screen's work area is under 560 px tall (480p), it uses a compact 360×420
+    layout.
+  - **Preferences** is its own resizable window, freed on close.
+    - Size: minimum 420×400, maximum 1000×900, no maximize button.
+    - It opens filling the work area when that's under 560 px tall (480p).
+    - One column below 900 px; two from 900 px (lists stay collapsed).
+  - Windows display scaling handles DPI: 360×520 becomes 540×780 px at 150%.
+- **A5 Fallback.** On a failure (A6) with `fallback = true`, the app tries the next
+  strategies in rank order and keeps the first under which every test site gets
+  through. A tray notification names it. With `fallback = false`, it shows *Trouble*
+  (amber) and changes nothing. If none passes: *Trouble*, plus "Find the best method".
+  In Trouble the last method keeps running, so sites that still open stay open. A method
+  that fails a health check moves down the ranking until the next search; fallback may
+  come back to it later.
+- **A6 Health check.** Every 5 minutes (configurable), automatically, every test site
+  that was blocked without Raasta is probed, plus the sites in "Only these sites" mode (A14). A site failing
+  twice in a row is a failure. There's no "Check now" button. If every probe fails with
+  no TCP connection at all, the state is **No internet**: there's no fallback and no
+  method is marked down, and checks carry on until the line is back.
+- **A7 Ranking.** On first start (after setup), and whenever the user presses
+  **Find the best method**, every valid strategy is tried one at a time with the bypass off.
+  - Each test site is probed in 2 rounds.
+  - **Through** means curl got any HTTP response (200, 403 and so on: DeviantArt's
+    CloudFront answers 403 to rapid requests). **Blocked** means a curl transport error
+    after TCP connected (for example exit 35).
+  - A strategy **passes** when every test site gets through in every round, including
+    the ones that opened without Raasta (so a strategy that breaks a working site
+    fails).
+  - **The rule, as the user sees it:** first, every test site must open; then the
+    fastest. Rank key: passes first, then the share of probes that got through, then
+    median TLS time, then catalogue order. This sentence is shown under Find the best method.
+  - With no test sites, ranking can't run, and Find the best method is disabled.
+    **Connect still works** with the last ranking, but the state is "On", never
+    "Connected": the line reads "Not checked: no test sites", and the main window
+    offers "Add test sites". Health checks pause.
+  - Protection is off while the search runs (one engine at a time). The confirmation
+    says "Blocked sites won't open for about 5–8 minutes". Afterwards Raasta returns
+    to the state it was in (Off stays Off).
+  - Progress shows "12 / 40, kinlay0 DOUBLE FAKE ALT: passed". It can be cancelled. Results are
+    saved after each strategy, and the previous strategy is reconnected at the end.
+- **A8 Results kept.** Each strategy stores `ranked_at`, through and total counts, the
+  failed sites, median TLS time and pass/fail in `state.toml`. **Choose ▾** in
+  Preferences lists every method in rank order. Each can be picked, and a failing one
+  is named as such ("doesn't open X"). Picking one pins it, which turns "Switch
+  automatically" off until it's unpinned.
+- **A9 Engine lifetime.** Engines run on a kill-on-close Job Object. Quit, Disconnect,
+  a crash or ending the process in Task Manager leaves no `winws`/`winws2` running
+  (`tasklist`).
+- **A10 Tray and window.** The tray icon shows Off, Connected or Trouble. Its menu has
+  Connect/Disconnect, Open and Quit. Closing the window keeps the app in the
+  tray **and frees the window's memory** (no hidden window kept alive). A second launch
+  focuses the first copy. "Start with Windows" (off by default) starts in the tray,
+  connected if it was connected before.
+- **A11 RAM.** Release build, measured with `scripts/measure-ram.ps1` (the method used
+  on zapret2-gui): within D1 in the tray (connected and idle) and with the window open.
+  The engine is listed separately.
+- **A12 PTCL profile.** Catalogue group "PTCL (tested 2026-12-13)" with the five methods
+  that got DeviantArt through 4 of 4 times on PTCL:
+  - `fake:blob=fake_default_tls:tcp_md5:repeats=6`
+  - `hostfakesplit:tcp_md5:repeats=6`
+  - `fakedsplit:pos=midsld:tcp_md5`
+  - `fake:blob=fake_default_tls:ip_ttl=6:repeats=6`
+  - `multisplit:pos=10,midsld:seqovl=1`
+
+  Each runs on `winws2` with the same hostlists as the other presets. They take part in
+  ranking like any other strategy.
+- **A13 Conflict guard.** Connect and Find the best method refuse while a foreign `winws`/`winws2`
+  runs, and say so plainly: "zapret2-gui is running. Raasta can't start while it does."
+  The process name and PID appear only in the expandable details. The giant button is
+  disabled. The main
+  action is **Stop it for me**: after a confirmation ("This ends zapret2-gui's engine.
+  zapret2-gui itself stays installed."), Raasta ends the foreign `winws`/`winws2`
+  processes (it runs elevated), then connects. A secondary link explains how to stop it
+  by hand. (Owner, 2026-12-13.)
+- **A21 Versioning.** One version, `[workspace.package] version` in `Cargo.toml`,
+  starting at `0.0.1`:
+  - It shows in the exe's file properties, the installer name
+    (`Raasta-Setup-<version>.exe`), Add/Remove Programs, About Raasta and the winget
+    `PackageVersion`.
+  - The release workflow fails when the tag `vX.Y.Z` doesn't match it.
+  - Every release has notes in `docs/releases/<version>.md` and a line in
+    `CHANGELOG.md`.
+- **A22 CI.** Every push and pull request runs these on `windows-latest`:
+  - `cargo fmt --check`;
+  - `cargo test --workspace --locked`;
+  - `cargo clippy --workspace --all-targets --locked -- -D warnings`;
+  - a release build that fails when `raasta.exe` is over 12 MB (D1).
+
+  `main` takes changes only by pull request from `dev`, with CI green.
+- **A23 Release.** Pushing a tag `vX.Y.Z` on `main` does four things:
+  - builds the setup with `scripts/make-windows-setup.ps1`, copied from tvc;
+  - writes `THIRD-PARTY-NOTICES.txt` with cargo-about;
+  - writes `SHA256SUMS.txt`;
+  - makes a **draft** pre-release from the notes file.
+
+  The owner reviews the draft and publishes it. Running the workflow by hand is a dry
+  run: it builds and keeps the files as artifacts.
+- **A24 winget (target: 0.0.2; not a gate before it).** Per D10, the installer and
+  package meet winget's rules by `0.0.2`:
+  - Silent install and identity:
+    - Inno silent install, machine scope, `PrivilegesRequired=admin`;
+    - a fixed `AppId` GUID, so the ARP ProductCode is `{GUID}_is1`;
+    - `CloseApplications=force`, as in tvc;
+    - `AppPublisher` and the ARP name match the manifest's `Publisher` (`MrErrorSan`)
+      and `PackageName` (`Raasta`).
+  - The manifest:
+    - multi-file, schema 1.12.0, `MrErrorSan.Raasta`, moniker `raasta`;
+    - License `GPL-3.0-or-later`, with `LicenseUrl`;
+    - `PrivacyUrl` pointing at `PRIVACY.md`;
+    - a `Description` that names the WinDivert driver and the engine files (D9);
+    - at most 16 tags.
+  - `0.0.2` is submitted with `wingetcreate new`. Later releases are submitted with
+    `wingetcreate update … --submit`, in a workflow job that uses the `WINGET_TOKEN`
+    secret.
+- **A18 Words.** The UI says **method**, not "strategy" ("Find the best
+  method", "Using method: …"). Code and files keep `strategy`. (Owner, 2026-12-13.)
+
+## The screens
+
+Two windows, in thinkvision-control's Fluent style and theme tokens. **Colours come from
+the system:** the accent is the Windows accent (Slint's `Palette.accent-background`), and
+light or dark follows the Windows setting. The fixed status colours (success, warning,
+error) are the only exception. The brand crimson is used only for the logo and the tray
+icon. The reference mock is round 4,
+[ui/raasta-ui.html](ui/raasta-ui.html). **Every screen text, state and size is
+written out in [ui/UI-SPEC.md](ui/UI-SPEC.md): build from that.** The design history is in
+[ui/history/](ui/history/). The UI says "method", never
+"strategy" (A18).
+
+- **Main window** (fixed size, Cloudflare WARP style):
+  - the logo and "Raasta" top left, and a ≡ button top right;
+  - a giant round Connect button, in the accent colour when on;
+  - the state, with one line naming the sites that open;
+  - one message slot, shown only when there's something to act on (conflict, no bypass
+    needed, trouble, setup, no internet).
+
+  Nothing else.
+- **Preferences** (opened from ≡; its own resizable window), with three cards:
+  - **Sites:** the mode switch with its one-line description, and one collapsed list
+    (A14).
+  - **Method:**
+    - the method in use, with signal bars and plain words;
+    - **Find the best method**, with the rule under it;
+    - **Choose ▾** (the ranked methods; picking one pins it);
+    - Test sites as tiles, each with its result and its own remove button (A4);
+    - Switch automatically.
+  - **General:** Start with Windows, check interval, Open config folder, About and
+    licences.
+- **Inspiration:** Clash Verge Rev's card idiom:
+  - a mode segmented control with a description line;
+  - the current node with a latency label and a dropdown;
+  - website-test tiles.
+
+  Everything else of Clash Verge's is left out on purpose (see the direction doc).
+
+## Files on disk
+
+- `%ProgramData%\Raasta\config.toml`: test_sites, mode (`all_except` | `only`), sites_except, sites_only, fallback,
+  check_minutes, pinned, start_with_windows, was_connected, ui_scale.
+- `%ProgramData%\Raasta\state.toml`: ranking results (A8).
+- `%ProgramData%\Raasta\engine\`: downloaded and verified engine files, plus the lists
+  folder (`list-general-user.txt` is written by the app).
+
+ProgramData, not AppData: an elevated app shouldn't load arguments from a folder any
+program running as the user can rewrite.
+
+## Assumptions (settled during the build; see the plan)
+
+- **Q1** The zapret2 v1.0.8 release's `binaries/windows-x86_64` has everything
+  `winws2` needs (it may need `cygwin1.dll`; zapret2-gui ships one next to it).
+  *Settled by:* plan task `engine-files`.
+- **Q2** Every catalogue strategy can be expressed as engine plus argument list with the
+  placeholders above, including kinlay0's `--blob` definitions. *Settled by:* plan task
+  `catalogue`, with a test that every entry loads and every referenced file exists.
+- **Q3** thinkvision-control's window-open RAM, for D1. *Settled by:* measuring it once
+  with `scripts/measure-ram.ps1`.
+- **Q4** Ranking 40 or so strategies takes about 5–8 minutes with a 6 s probe timeout
+  and parallel probes per strategy. *Settled by:* the first real ranking. If it's much
+  slower, add "quick re-rank" (top 10 plus the PTCL group).
+
+## Decision log
+
+- 2026-12-13: release and distribution (owner).
+  - The project follows thinkvision-control: CI, the tag-driven release, Inno Setup,
+    then winget (D8, A21–A24).
+  - `main` is releases only and `dev` is development (D7).
+  - Development comes before submission (D10). `0.0.1` is the test release, `0.0.2`
+    holds the winget fixes and is the version submitted.
+  - D9 (bundle the engine or download it) is left open until 0.0.2.
+  - The repo goes public with a clean history.
+
+- 2026-12-13: benchmark measured. thinkvision-control 0.1.0 in the tray: 30.1 MB
+  working set, 4.3 MB private, 32.9 MB peak, 10.9 MB `.exe`.
+- 2026-12-13: engine is zapret2 only (user). zapret2-gui's 5 Flowseal presets need v1
+  `winws.exe`, so they're left out, including "Flowseal ALT", which worked here. The
+  `winws2` evidence: the PTCL group passed 4 of 4, and zapret2-gui's auto-pick chose
+  kinlay0 DOUBLE FAKE ALT (`winws2`). The kinlay0 set is Flowseal's presets rewritten for
+  zapret2 (D0).
+- 2026-12-13: zapret2 gate passed. 31 `winws2` methods scanned on PTCL
+  (results kept locally in `docs/test-evidence/`, not committed). Five got through
+  4 of 4 (A12). Plain splits don't work.
+- 2026-12-13: zapret2-gui v1.6.0 measured: 409 MB working set / 280 MB private sitting in
+  the tray, 677 MB with the bypass on, no drop after closing to the tray. Its
+  `WinDivert.dll` matches no official build. Raasta takes WinDivert only from the
+  official zapret2 release (A2).
+- 2026-12-13: change request (user): define both the domains that use the engine and
+  the domains that don't. A4 becomes "Bypass these sites", and A14 "Never bypass" is
+  added, mapped to zapret's own include and exclude lists. Small cost: one more list,
+  file and screen section, with no new mechanism.
+- 2026-12-13: round-4 mock approved by the owner, with tweaks.
+  - Connecting names no sites.
+  - Connected with failing test sites shows a warning, with Try again and Find the best
+    method (A1).
+  - Three speed colours (A19).
+  - Each mode keeps its own list (A14).
+  - The mock's "Not set up" state (driver notice skipped) is kept: Connect is
+    unavailable, with "Set up now".
+  - The reference is [ui/raasta-ui.html](ui/raasta-ui.html), written out in
+    [ui/UI-SPEC.md](ui/UI-SPEC.md).
+- 2026-12-13: round-3 mock review (owner), redesign of the screens.
+  - **Main window:** a WARP-style fixed window with one giant Connect button and a ≡
+    menu that opens a resizable Preferences window.
+  - **Sites:** one site list with a mode, "All sites except these" (the default) or
+    "Only these sites", replacing Bypass + Never bypass.
+  - **Test sites:** shown as tiles, added, checked and removed in place.
+  - **Gone:** Activity, the ranked table, tabs and wide layouts.
+  - **Inspiration:** Clash Verge Rev's mode card, current-node dropdown and website-test
+    tiles.
+  - **Cost:**
+    - A14, A15 and A17 are rewritten, and the round-3 layouts are dropped.
+    - The plan's catalogue import now strips `--ipset` and the shipped hostlists.
+    - `sites.rs` writes one file depending on the mode.
+    - Less UI to build and test overall.
+- 2026-12-13: round-2 mock review (owner) and UX audit, change request.
+  - **Owner's calls:**
+    - A dashboard from 2560 px wide.
+    - "Stop it for me" for conflicts (A13).
+    - "Method" in the UI (A18).
+    - Connect works with no test sites (A7).
+  - **Calls made for the owner:**
+    - What is bypassed by default, and Bypass sites are health-checked (A4b).
+    - A failing method moves down; Trouble keeps the last method running (A5).
+    - A No internet state (A6).
+    - Protection is off during a search (A7).
+    - Setup error messages, with the driver notice first (A2).
+  - The bigger Connect card, Your sites and Activity cards, and top-aligned pages come
+    from the audit.
+  - Cost: the plan's runner (Bypass probes, No internet), the chain (demotion) and
+    `winws.rs` (ending foreign processes) change. Small.
+- 2026-12-13: name and brand (user). The app is named **Raasta** (Urdu راستہ, "the way
+  through"), because it no longer resembles Sluis.
+  - "Sidestep" was dropped: a Rust Windows SNI-bypass app of that name already exists.
+  - Logo: the winding-road tile.
+  - Brand colour: truck-art crimson `#c8324b`, deep `#5e1020`, tint `#f8dde2`. It's used
+    for the logo, the tray icon and the installer only; the window still follows the
+    Windows accent.
+  - Assets and rules: [brand/BRAND.md](brand/BRAND.md).
+  - Identifiers become `Raasta` / `raasta-*`. The GitHub repo is renamed to
+    `MrErrorSan/raasta`, and the spec and plan files to `2026-12-13-raasta-tray.md`.
+- 2026-12-13: mock review (user), change request.
+  - Variant A chosen.
+  - Test sites are separated from the bypass list (A4, A4b), and the controls list is
+    dropped: each test site is checked without Raasta instead.
+  - The ranking rule is shown in plain words.
+  - Re-rank moves off Home to Strategies.
+  - "Check now" is removed.
+  - Every list is collapsed by default (A17).
+  - "No bypass needed" is added (A16).
+  - Wide windows fill the width with columns.
+
+  Cost: the plan's `config`, `sites.rs`, `runner` and `chain` contracts change (see the
+  plan).
+- 2026-12-13: the user approved building it, with ranking on first start and on demand,
+  user test sites, the zapret2-gui catalogue, and a PTCL profile. Built in a new session.

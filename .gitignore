@@ -1,0 +1,6 @@
+target/
+upstream/
+
+# Research and test evidence: kept locally for later, not committed
+docs/landscape-and-verdict.md
+docs/test-evidence/

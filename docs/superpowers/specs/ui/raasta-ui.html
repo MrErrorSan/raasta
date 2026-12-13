@@ -1,0 +1,1003 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Raasta UI (approved mock)</title>
+<style>
+/* ---------- Tokens (BRIEF.md table, reused from variant-a-r3). Accent follows the accent switcher. ---------- */
+:root{
+  --window-bg:#f3f3f3; --layer-bg:#f9f9f9; --card-bg:#fdfdfd; --card-bg-secondary:#f6f6f6;
+  --card-stroke:#e5e5e5; --divider:#00000012; --control-stroke:#0000001f;
+  --text:#1b1b1b; --text-secondary:#616161; --text-disabled:#0000005c;
+  --accent:#0067c0; --on-accent:#ffffff;
+  --success-fg:#0f7b0f; --success-bg:#dff6dd;
+  --warning-fg:#9d5d00; --warning-bg:#fff4ce;
+  --error-fg:#c42b1c; --error-bg:#fde7e9;
+  --info-bg:#f6f6f6; --subtle-hover:#0000000a; --subtle-press:#00000012;
+  --page:#e2e2e2; --page-text:#3a3a3a; --frame-stroke:#00000024;
+  --menu-bg:#f9f9f9; --taskbar:#eeeeee; --wall:#cfd6de;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme=light]){
+    --window-bg:#202020; --layer-bg:#282828; --card-bg:#2d2d2d; --card-bg-secondary:#282828;
+    --card-stroke:#1c1c1c; --divider:#ffffff15; --control-stroke:#ffffff1f;
+    --text:#ffffff; --text-secondary:#c5c5c5; --text-disabled:#ffffff5d;
+    --accent:#4cc2ff; --on-accent:#000000;
+    --success-fg:#6ccb5f; --success-bg:#393d1b;
+    --warning-fg:#fce100; --warning-bg:#433519;
+    --error-fg:#ff99a4; --error-bg:#442726;
+    --info-bg:#2b2b2b; --subtle-hover:#ffffff0f; --subtle-press:#ffffff17;
+    --page:#121212; --page-text:#d0d0d0; --frame-stroke:#ffffff26;
+    --menu-bg:#2c2c2c; --taskbar:#1c1c1c; --wall:#2a3340;
+    color-scheme:dark;
+  }
+}
+:root[data-theme=dark]{
+  --window-bg:#202020; --layer-bg:#282828; --card-bg:#2d2d2d; --card-bg-secondary:#282828;
+  --card-stroke:#1c1c1c; --divider:#ffffff15; --control-stroke:#ffffff1f;
+  --text:#ffffff; --text-secondary:#c5c5c5; --text-disabled:#ffffff5d;
+  --accent:#4cc2ff; --on-accent:#000000;
+  --success-fg:#6ccb5f; --success-bg:#393d1b;
+  --warning-fg:#fce100; --warning-bg:#433519;
+  --error-fg:#ff99a4; --error-bg:#442726;
+  --info-bg:#2b2b2b; --subtle-hover:#ffffff0f; --subtle-press:#ffffff17;
+  --page:#121212; --page-text:#d0d0d0; --frame-stroke:#ffffff26;
+  --menu-bg:#2c2c2c; --taskbar:#1c1c1c; --wall:#2a3340;
+  color-scheme:dark;
+}
+/* Accent stand-ins with per-theme contrast shades (from variant-a-r3, audit F20). */
+html:root[data-accent=salmon]{--accent:#b05a48; --on-accent:#ffffff}
+html:root[data-accent=green]{--accent:#107c10; --on-accent:#ffffff}
+html:root[data-accent=purple]{--accent:#7553a8; --on-accent:#ffffff}
+@media (prefers-color-scheme: dark){
+  html:root:not([data-theme=light])[data-accent=salmon]{--accent:#e8a598; --on-accent:#1b1b1b}
+  html:root:not([data-theme=light])[data-accent=green]{--accent:#6bc76b; --on-accent:#000000}
+  html:root:not([data-theme=light])[data-accent=purple]{--accent:#b9a3e8; --on-accent:#000000}
+}
+html:root[data-theme=dark][data-accent=salmon]{--accent:#e8a598; --on-accent:#1b1b1b}
+html:root[data-theme=dark][data-accent=green]{--accent:#6bc76b; --on-accent:#000000}
+html:root[data-theme=dark][data-accent=purple]{--accent:#b9a3e8; --on-accent:#000000}
+
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0}
+body{
+  background:var(--page); color:var(--page-text);
+  font-family:"Segoe UI Variable Text","Segoe UI Variable","Segoe UI",system-ui,sans-serif;
+  font-size:14px; line-height:20px; -webkit-font-smoothing:antialiased;
+}
+button,input,select{font:inherit;color:inherit}
+.num{font-variant-numeric:tabular-nums; white-space:nowrap}
+
+/* ---------- Mock page chrome (not part of the app) ---------- */
+.mockbar{padding:16px 24px 8px; display:flex; flex-direction:column; gap:8px; max-width:1400px}
+.mockbar h1{font-size:16px; font-weight:600; margin:0; line-height:22px}
+.mockbar p{margin:0; font-size:12px; line-height:17px; opacity:.85; max-width:120ch}
+.ctrl-line{display:flex; flex-wrap:wrap; align-items:center; gap:6px}
+.ctrl-line .lbl{font-size:12px; width:112px; opacity:.75}
+.pill{height:28px; padding:0 10px; border-radius:4px; border:1px solid var(--frame-stroke); background:transparent; color:var(--page-text); font-size:12px; cursor:pointer}
+.pill:hover{background:var(--subtle-hover)}
+.pill[aria-pressed=true]{background:var(--accent); color:var(--on-accent); border-color:transparent}
+.pill .k{font-variant-numeric:tabular-nums; opacity:.7; margin-right:4px}
+.swatch{display:inline-block; width:10px; height:10px; border-radius:5px; margin-right:6px; vertical-align:-1px; border:1px solid #0003}
+.stage{padding:8px 24px 48px; display:flex; flex-direction:column; gap:32px}
+.band{display:flex; flex-wrap:wrap; gap:32px; align-items:flex-start}
+.band-t{font-size:13px; font-weight:600; margin:0 0 -16px}
+.frame{display:flex; flex-direction:column; gap:8px; min-width:0}
+.frame-cap{font-size:12px; line-height:17px; opacity:.85; max-width:560px}
+.frame-cap b{font-weight:600}
+
+/* ---------- Window shell ---------- */
+.win[data-live]{transition:opacity .1s linear}
+.win.fading{opacity:0}
+.win{position:relative; display:flex; flex-direction:column; overflow:hidden; background:var(--window-bg); color:var(--text); border:1px solid var(--frame-stroke); border-radius:8px}
+.tbar{flex:none; display:flex; align-items:center; gap:8px; padding-left:12px; user-select:none}
+.tbar .name{font-size:12px}
+.tbar .sp{flex:1}
+.cap{width:46px; height:100%; display:grid; place-items:center; border:0; background:none; color:var(--text); cursor:pointer; padding:0}
+.cap:hover{background:var(--subtle-hover)}
+.cap.close:hover{background:#c42b1c; color:#fff}
+.logo{display:block; flex:none}
+
+/* Main window: fixed 360x520 (compact 360x420) */
+.mwin{width:360px; height:520px}
+.mwin.compact{height:420px}
+.mwin .tbar{height:40px; padding-left:14px; gap:10px}
+.mwin .tbar .name{font-size:14px; font-weight:600}
+.menu-btn{width:40px; height:32px; border-radius:4px; border:0; background:none; color:var(--text); display:grid; place-items:center; cursor:pointer; margin-right:2px}
+.menu-btn:hover{background:var(--subtle-hover)}
+.menu-btn[aria-expanded=true]{background:var(--subtle-press)}
+.front{flex:1; min-height:0; display:flex; flex-direction:column; align-items:center; padding:0 20px 20px; text-align:center}
+.front .grp{display:flex; flex-direction:column; align-items:center; width:100%; padding-top:28px}
+.mwin.compact .front .grp{padding-top:10px}
+.ib-only{margin-top:16px; display:flex; gap:8px; justify-content:center}
+.mwin.compact .ib-only{margin-top:12px}
+
+.big{width:168px; height:168px; border-radius:50%; border:1px solid var(--control-stroke); background:var(--card-bg); color:var(--text-secondary); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; cursor:pointer; padding:0}
+.big .bl{font-size:14px; line-height:20px; font-weight:600}
+.big:hover{background:var(--card-bg-secondary)}
+.big.on{background:var(--accent); border-color:transparent; color:var(--on-accent)}
+.big.on:hover{filter:brightness(1.06)}
+.big.busy{border:3px solid var(--accent); color:var(--accent)}
+.big:disabled{cursor:default; color:var(--text-disabled); background:var(--card-bg); border-color:var(--control-stroke)}
+.big.busy:disabled{border:3px solid var(--accent); color:var(--accent)}
+.big:focus-visible{outline:2px solid var(--text); outline-offset:3px}
+.mwin.compact .big{width:124px; height:124px; gap:2px}
+.mwin.compact .big svg{width:36px; height:36px}
+.mwin.compact .big .bl{font-size:13px}
+.state{font-size:20px; line-height:28px; font-weight:600; margin-top:20px}
+.mwin.compact .state{margin-top:12px}
+.sline{font-size:14px; line-height:20px; color:var(--text-secondary); max-width:300px}
+.bar{width:200px; height:3px; margin-top:10px; position:relative; overflow:hidden; border-radius:1.5px}
+.bar::before{content:""; position:absolute; left:0; right:0; top:1px; height:1px; background:var(--text-secondary); opacity:.5}
+.bar i{position:absolute; top:0; left:0; height:3px; border-radius:1.5px; background:var(--accent)}
+.bar.ind i{width:30%; animation:ind 1.6s linear infinite}
+@keyframes ind{from{left:-30%} to{left:100%}}
+@media (prefers-reduced-motion: reduce){ .bar.ind i{animation:none; width:40%} }
+
+/* Message slot (InfoBar) */
+.ib{width:100%; display:flex; gap:10px; padding:12px; border-radius:6px; border:1px solid var(--card-stroke); margin-top:16px; text-align:left; color:var(--text)}
+.mwin.compact .ib{margin-top:12px; padding:10px 12px}
+.ib.info{background:var(--info-bg)} .ib.warning{background:var(--warning-bg)} .ib.error{background:var(--error-bg)} .ib.success{background:var(--success-bg)}
+.ib-ic{flex:none; margin-top:1px; display:flex}
+.ib.info .ib-ic{color:var(--accent)} .ib.warning .ib-ic{color:var(--warning-fg)} .ib.error .ib-ic{color:var(--error-fg)} .ib.success .ib-ic{color:var(--success-fg)}
+.ib-b{flex:1; min-width:0}
+.ib-t{font-weight:600; font-size:14px; line-height:20px}
+.ib-m{font-size:13px; line-height:18px; margin-top:2px}
+.ib-a{display:flex; flex-wrap:wrap; gap:8px 12px; margin-top:10px; align-items:center}
+.ib .x{margin:-4px -4px 0 0}
+.steps{margin-top:6px; display:flex; flex-direction:column; gap:2px}
+.stp{display:flex; gap:8px; align-items:center; font-size:13px; line-height:18px}
+.stp svg{flex:none}
+.stp.done{color:var(--text-secondary)} .stp.done svg{color:var(--success-fg)}
+.stp.cur{font-weight:600} .stp.cur svg{color:var(--accent)}
+.stp.pend{color:var(--text-secondary)} .stp.pend svg{color:var(--text-disabled)}
+.howto{font-size:12px; line-height:17px; color:var(--text-secondary); margin-top:8px}
+
+/* Controls */
+.btn{height:32px; padding:0 12px; border-radius:4px; border:1px solid var(--control-stroke); background:var(--card-bg); font-size:14px; cursor:pointer; white-space:nowrap; display:inline-flex; align-items:center; justify-content:center; gap:8px}
+.btn:hover{background:var(--card-bg-secondary)}
+.btn.accent{background:var(--accent); color:var(--on-accent); border-color:transparent}
+.btn.accent:hover{filter:brightness(1.06)}
+.btn:disabled{color:var(--text-disabled); cursor:default; background:var(--card-bg)}
+.btn.accent:disabled{background:var(--text-disabled); color:var(--card-bg)}
+.btn.sm{height:28px; font-size:13px; padding:0 10px}
+.ibtn{width:32px; height:32px; border-radius:4px; border:0; background:transparent; display:grid; place-items:center; cursor:pointer; color:var(--text-secondary); flex:none; padding:0}
+.ibtn:hover{background:var(--subtle-hover); color:var(--text)}
+.link{border:0; background:none; padding:0; color:var(--text); text-decoration:underline; text-decoration-color:var(--accent); text-underline-offset:3px; cursor:pointer; font-size:13px; line-height:18px}
+.sw:disabled{cursor:default; border-color:var(--text-disabled)}
+.sw:disabled::after{background:var(--text-disabled)}
+.pnote{margin-top:10px; padding:10px 12px; border-radius:6px; background:var(--warning-bg); font-size:13px; line-height:18px; display:flex; flex-wrap:wrap; gap:8px; align-items:center}
+.pnote span{flex:1 1 160px}
+.tr .link{font-size:12px; line-height:16px; color:var(--error-fg)}
+.sw{position:relative; width:40px; height:20px; border-radius:10px; border:1px solid var(--text-secondary); background:transparent; padding:0; cursor:pointer; flex:none}
+.sw::after{content:""; position:absolute; top:3px; left:3px; width:12px; height:12px; border-radius:6px; background:var(--text-secondary); transition:left .12s ease-out}
+.sw.on{background:var(--accent); border-color:var(--accent)}
+.sw.on::after{left:22px; top:2px; width:14px; height:14px; border-radius:7px; background:var(--on-accent)}
+.btn:focus-visible,.ibtn:focus-visible,.sw:focus-visible,.seg button:focus-visible,.tile:focus-within,.cap:focus-visible,.menu-btn:focus-visible,.link:focus-visible{outline:2px solid var(--text); outline-offset:2px}
+.field{flex:1; min-width:0; height:32px; padding:0 10px; border-radius:4px; border:1px solid var(--control-stroke); border-bottom-color:var(--text-secondary); background:var(--card-bg); font-size:14px; outline:none}
+.field::placeholder{color:var(--text-secondary)}
+.field:focus{border-bottom:2px solid var(--accent)}
+select.combo.scale{width:112px}
+.row .ctl{flex:none; display:flex; gap:8px; align-items:center}
+.narrow .row.stack{flex-wrap:wrap; row-gap:8px}
+.narrow .row.stack .txt{flex:1 1 calc(100% - 34px)}
+.narrow .row.stack .ctl{flex:1 1 100%; padding-left:34px}
+select.combo{height:32px; padding:0 8px; border-radius:4px; border:1px solid var(--control-stroke); background:var(--card-bg); font-size:14px}
+.tone-ok{color:var(--success-fg)} .tone-warn{color:var(--warning-fg)} .tone-err{color:var(--error-fg)} .tone-sec{color:var(--text-secondary)} .tone-dis{color:var(--text-disabled)}
+
+/* Dialog */
+.smoke{position:absolute; inset:0; background:rgba(0,0,0,.4); display:grid; place-items:center; z-index:20}
+.dlg{width:calc(100% - 32px); max-width:420px; background:var(--layer-bg); color:var(--text); border:1px solid var(--card-stroke); border-radius:8px; overflow:hidden}
+.dlg-b{padding:20px}
+.dlg h4{margin:0 0 10px; font-size:20px; line-height:28px; font-weight:600}
+.dlg p{margin:0; font-size:14px; line-height:20px}
+.dlg-f{display:flex; gap:8px; padding:16px 20px; background:var(--card-bg-secondary); border-top:1px solid var(--card-stroke)}
+.dlg-f .btn{flex:1}
+
+/* ---------- Preferences window (own window, resizable) ---------- */
+.pwin .tbar{height:32px}
+.pscroll{flex:1; min-height:0; overflow:auto; background:var(--layer-bg); border-top:1px solid var(--card-stroke)}
+.pscroll::-webkit-scrollbar{width:8px} .pscroll::-webkit-scrollbar-thumb{background:var(--control-stroke); border-radius:4px}
+.pin-w{max-width:1200px; margin:0 auto; padding:4px 24px 28px}
+.pwin.narrow .pin-w{padding:0 16px 24px}
+.pcols{display:grid; grid-template-columns:minmax(0,1fr); column-gap:32px; align-items:start}
+.pwin.two .pcols{grid-template-columns:repeat(2,minmax(0,1fr))}
+.sec{font-size:14px; line-height:20px; font-weight:600; margin:0; padding:20px 0 8px}
+.card{background:var(--card-bg); border:1px solid var(--card-stroke); border-radius:6px}
+.card > * + *{border-top:1px solid var(--divider)}
+.row{display:flex; align-items:center; gap:14px; padding:12px 16px; min-height:56px}
+.row .ic{flex:none; width:20px; display:grid; place-items:center; color:var(--text)}
+.row .txt{flex:1; min-width:0}
+.row .t{font-size:14px; line-height:20px}
+.row .d{font-size:12px; line-height:16px; color:var(--text-secondary)}
+.row.click{cursor:pointer}
+.row.click:hover{background:var(--subtle-hover)}
+.blk{padding:14px 16px}
+.clip{overflow:hidden; text-overflow:ellipsis; white-space:nowrap; display:block}
+
+.seg{display:flex; padding:2px; gap:2px; border:1px solid var(--control-stroke); border-radius:6px; background:var(--card-bg-secondary)}
+.seg button{flex:1 1 0; min-width:0; min-height:32px; border:0; border-radius:4px; background:transparent; font-size:14px; line-height:18px; padding:4px 8px; cursor:pointer; color:var(--text)}
+.seg button:hover{background:var(--subtle-hover)}
+.seg button[aria-checked=true]{background:var(--accent); color:var(--on-accent); font-weight:600}
+.modeline{font-size:13px; line-height:18px; color:var(--text-secondary); margin-top:10px}
+
+.lrow{display:flex; align-items:center; gap:12px; padding:8px 8px 8px 16px; min-height:48px}
+.lrow .ic{flex:none; color:var(--text-secondary); display:flex}
+.lrow .txt{flex:1; min-width:0}
+.lrow .t{font-size:14px; line-height:20px}
+.lrow .d{font-size:12px; line-height:16px; color:var(--text-secondary)}
+.lrow .d.ok{color:var(--success-fg)} .lrow .d.acc{color:var(--text)}
+.lrow .auto{width:32px; flex:none}
+.addrow{display:flex; gap:8px; padding:12px 16px; background:var(--card-bg-secondary); border-radius:0 0 6px 6px}
+.imsg{padding:0 16px 12px; font-size:12px; line-height:16px; background:var(--card-bg-secondary); border-top:0!important; margin-top:-12px; padding-top:8px; border-radius:0 0 6px 6px}
+.addrow:has(+ .imsg){border-radius:0}
+.imsg.err{color:var(--error-fg)} .imsg.info{color:var(--text-secondary)}
+.empty-l{padding:12px 16px; font-size:13px; line-height:18px; color:var(--text-secondary)}
+
+/* Method card */
+.card.method{position:relative}
+.using{display:flex; align-items:flex-start; gap:12px}
+.using .txt{flex:1; min-width:0}
+.using .lab{font-size:12px; line-height:16px; color:var(--text-secondary)}
+.using .nm{font-size:16px; line-height:22px; font-weight:600}
+.sig{display:inline-flex; align-items:center; gap:6px; font-size:13px; line-height:18px; white-space:nowrap; flex:none; margin-top:16px}
+.sig svg{flex:none}
+.pinned{font-size:12px; line-height:16px; margin-top:4px; display:flex; gap:6px; align-items:center; flex-wrap:wrap}
+.badge{font-size:12px; line-height:18px; padding:0 6px; border-radius:4px; border:1px solid var(--accent); color:var(--text)}
+.pinned .link{font-size:12px; line-height:16px}
+.acts{display:flex; gap:8px; flex-wrap:wrap; align-items:center; position:relative}
+.acts .grow{flex:1 1 auto}
+.rule{font-size:12px; line-height:16px; color:var(--text-secondary); margin-top:8px}
+.srch{font-size:13px; line-height:18px; margin-top:8px}
+.srch .bar{width:100%; margin-top:6px}
+.ddw{position:static}
+.dd{position:absolute; left:0; top:calc(100% + 4px); z-index:10; width:360px; max-width:100%; max-height:320px; overflow:auto; background:var(--menu-bg); border:1px solid var(--frame-stroke); border-radius:8px; padding:4px}
+.dd-h{font-size:12px; line-height:16px; font-weight:600; color:var(--text-secondary); padding:8px 10px 4px}
+.dd.up{top:auto; bottom:calc(100% + 4px)}
+.mo{width:100%; display:flex; align-items:center; gap:10px; padding:6px 10px; border:0; border-radius:4px; background:none; text-align:left; cursor:pointer; color:var(--text); position:relative}
+.mo:hover:not(:disabled){background:var(--subtle-hover)}
+.mo:disabled{cursor:default}
+.mo .rk{flex:none; width:18px; font-size:12px; color:var(--text-secondary); text-align:right; font-variant-numeric:tabular-nums}
+.mo .txt{flex:1; min-width:0}
+.mo .t{font-size:13px; line-height:18px}
+.mo .d{font-size:12px; line-height:16px; color:var(--text-secondary)}
+.mo:disabled .t{color:var(--text-secondary)}
+.mo.sel::before{content:""; position:absolute; left:0; top:10px; bottom:10px; width:3px; border-radius:1.5px; background:var(--accent)}
+.mo .ck{flex:none; width:16px; color:var(--accent)}
+
+.tlabel{font-size:14px; line-height:20px; font-weight:600; margin-bottom:8px}
+.tiles{display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:8px}
+.tile{position:relative; border:1px solid var(--control-stroke); border-radius:6px; background:var(--card-bg-secondary); padding:8px 4px 8px 10px; min-height:56px; display:flex; flex-direction:column; justify-content:center; min-width:0}
+.tile .top{display:flex; align-items:center; gap:7px; min-width:0; padding-right:24px}
+.tile .tn{font-size:14px; line-height:20px; font-weight:600; min-width:0}
+.tile .tr{font-size:12px; line-height:16px; color:var(--text-secondary); padding-left:15px; padding-right:4px}
+.tile .rm{position:absolute; top:4px; right:4px; width:24px; height:24px; border-radius:4px}
+.tile.plus{align-items:center; justify-content:center; cursor:pointer; border-style:dashed; background:transparent; color:var(--text-secondary); padding:8px; flex-direction:row; gap:6px; font-size:13px}
+.tile.plus:hover{background:var(--subtle-hover); color:var(--text)}
+.tile.adding{grid-column:1 / -1; padding:8px; background:var(--card-bg); cursor:default}
+.tile.adding .ar{display:flex; gap:6px; align-items:center}
+.tile.adding .am{font-size:12px; line-height:16px; margin-top:6px}
+.tile.adding .am.err{color:var(--error-fg)} .tile.adding .am.info{color:var(--text-secondary)}
+.dot{width:8px; height:8px; border-radius:4px; flex:none}
+.dot.ok,.dot.lat-ok{background:var(--success-fg)}
+.dot.lat-warn{background:var(--warning-fg)} .dot.lat-err{background:var(--error-fg)}
+.lat-ok{color:var(--success-fg)!important} .lat-warn{color:var(--warning-fg)!important} .lat-err{color:var(--error-fg)!important}
+.bx{width:14px; height:14px; flex:none; margin:0 -3px; display:grid; place-items:center; color:var(--error-fg)}
+.okring.dot{border-color:var(--text-secondary)}
+.dot.blocked{background:var(--error-fg)}
+.dot.okring{border:1.5px solid var(--success-fg)}
+.dot.checking{border:1.5px solid var(--accent)}
+.dot.idle{border:1px solid var(--text-disabled)}
+.tr.err{color:var(--error-fg)}
+.notests{font-size:13px; line-height:18px; margin-bottom:10px; display:flex; flex-direction:column; gap:8px; align-items:flex-start}
+
+/* ---------- Tray (reused from variant-a-r3) ---------- */
+.tray{min-width:240px; display:flex; flex-direction:column; gap:6px}
+.menu{background:var(--menu-bg); border:1px solid var(--frame-stroke); border-radius:8px; padding:4px; color:var(--text)}
+.mi{height:32px; display:flex; align-items:center; gap:12px; padding:0 12px; border-radius:4px; font-size:14px; white-space:nowrap}
+.mi:hover{background:var(--subtle-hover)}
+.mi.bold{font-weight:600} .mi.dis{color:var(--text-disabled)}
+.mi .why{color:var(--text-disabled); font-size:12px; margin-left:4px}
+.msep{height:1px; background:var(--divider); margin:4px 0}
+.taskbar{height:40px; background:var(--taskbar); border:1px solid var(--frame-stroke); border-radius:6px; display:flex; align-items:center; justify-content:flex-end; gap:4px; padding:0 8px; color:var(--text); font-size:12px}
+.tray-ic{position:relative; width:32px; height:32px; display:grid; place-items:center; border-radius:4px; background:var(--subtle-hover)}
+.tray-ic .tg{position:absolute; right:1px; bottom:1px; width:13px; height:13px; border-radius:7px; display:grid; place-items:center; border:1.5px solid var(--taskbar); color:#fff}
+.clock{text-align:right; line-height:15px; padding:0 4px; font-variant-numeric:tabular-nums}
+.tray-tip{font-size:12px; padding:6px 10px; background:var(--menu-bg); border:1px solid var(--frame-stroke); border-radius:4px; color:var(--text); align-self:flex-end}
+
+/* ---------- Screen preview ---------- */
+.screen{position:relative; background:var(--wall); border:6px solid #1b1b1b; outline:1px solid var(--frame-stroke); border-radius:6px; overflow:hidden; box-sizing:content-box}
+.screen .tb{position:absolute; left:0; right:0; bottom:0; background:var(--taskbar); border-top:1px solid var(--frame-stroke)}
+.screen .mini{position:absolute; transform-origin:0 0; pointer-events:none}
+.screen .mini .win{box-shadow:0 0 0 1px var(--frame-stroke)}
+.screen .mini.max .win{border-radius:0; border:0}
+.scaled{transform-origin:0 0}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><clipPath id="roadclip"><rect x="1" y="1" width="30" height="30" rx="8"/></clipPath></defs></svg>
+
+<div class="mockbar">
+  <h1>Raasta, round 4: one Connect button, Preferences in its own window</h1>
+  <p>The main window is fixed at 360×520 (360×420 when the screen's work area is under 560 px tall) and holds only the logo, ≡, the Connect button, the state, one line naming the sites, and one message slot when there is something to act on. ≡ opens Preferences in its own resizable window: Method, Sites, General. Below 900 px wide it is one column; from 900 px Method sits left of Sites and General (the site list stays collapsed). It can be resized from 420×400 to 1000×900, and opens maximized when the work area is under 560 px tall. Connect, ≡, the mode switch, Add, Remove, Choose ▾, the test-site tiles and the switches all work.</p>
+  <div class="ctrl-line" id="states"><span class="lbl">State</span></div>
+  <div class="ctrl-line" id="phases" hidden><span class="lbl">Setup step</span></div>
+  <div class="ctrl-line" id="themes"><span class="lbl">Theme</span></div>
+  <div class="ctrl-line" id="accents"><span class="lbl">Accent</span></div>
+  <div class="ctrl-line" id="mscreens"><span class="lbl">Main window screen</span></div>
+  <div class="ctrl-line" id="psizes"><span class="lbl">Preferences</span></div>
+</div>
+<div class="stage" id="stage"></div>
+
+<script>
+/* ---------- Icons: 20 px outline, Fluent-like ---------- */
+const P = {
+  power:'<path d="M10 3v6.5M6.2 5.6a6 6 0 1 0 7.6 0"/>',
+  menu:'<path d="M3.5 6h13M3.5 10h13M3.5 14h13"/>',
+  globe:'<circle cx="10" cy="10" r="7"/><path d="M3 10h14M10 3c1.9 2 2.9 4.4 2.9 7S11.9 15 10 17c-1.9-2-2.9-4.4-2.9-7S8.1 5 10 3z"/>',
+  check:'<circle cx="10" cy="10" r="7"/><path d="m7 10.2 2 2 4-4.2"/>',
+  tick:'<path d="m5 10.5 3.2 3.2L15 6.8"/>',
+  warn:'<path d="M10 3.2 17.4 16H2.6z"/><path d="M10 8.2v3.6M10 13.8v.1"/>',
+  error:'<circle cx="10" cy="10" r="7"/><path d="M10 6.4v4.4M10 13.4v.1"/>',
+  info:'<circle cx="10" cy="10" r="7"/><path d="M10 9v4.6M10 6.6v.1"/>',
+  circle:'<circle cx="10" cy="10" r="6.5"/>',
+  dotc:'<circle cx="10" cy="10" r="6.5"/><circle cx="10" cy="10" r="2.2" fill="currentColor"/>',
+  x:'<path d="m5.5 5.5 9 9M14.5 5.5l-9 9"/>',
+  plus:'<path d="M10 4.5v11M4.5 10h11"/>',
+  chevD:'<path d="m6 8 4 4 4-4"/>', chevU:'<path d="m6 12 4-4 4 4"/>', chevR:'<path d="m8 6 4 4-4 4"/>',
+  folder:'<path d="M3 6v9a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8a1 1 0 0 0-1-1h-6L8.5 5H4a1 1 0 0 0-1 1z"/>',
+  clock:'<circle cx="10" cy="10" r="7"/><path d="M10 6v4l2.6 1.6"/>',
+  start:'<rect x="3" y="3" width="6" height="6" rx="1"/><rect x="11" y="3" width="6" height="6" rx="1"/><rect x="3" y="11" width="6" height="6" rx="1"/><rect x="11" y="11" width="6" height="6" rx="1"/>',
+  fallback:'<path d="M4 7h11.5l-3-3M16 13H4.5l3 3"/>',
+  window:'<rect x="3" y="4" width="14" height="12" rx="1.5"/><path d="M3 7.5h14"/>',
+  exit:'<path d="M8.5 4H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3.5M12.5 6.5 16 10l-3.5 3.5M16 10H8"/>',
+  min:'<path d="M5 10h10"/>', max:'<rect x="5.5" y="5.5" width="9" height="9" rx="1"/>', close:'<path d="m5.5 5.5 9 9M14.5 5.5l-9 9"/>',
+  zoom:'<path d="M3.5 15.5 9 5l5.5 10.5M5.4 12h7.2"/><path d="M14 6.5h3M15.5 5v3"/>',
+  restore:'<rect x="5" y="7" width="8" height="8" rx="1"/><path d="M7.5 7V5.5a.5.5 0 0 1 .5-.5h6.5a.5.5 0 0 1 .5.5V12a.5.5 0 0 1-.5.5H13"/>',
+};
+function ic(n, s=20, cls='', sw=1.25){
+  return `<svg class="${cls}" width="${s}" height="${s}" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[n]}</svg>`;
+}
+/* The `road` mark from ../brand/logos.html in truck-art crimson (#c8324b). Logo only. */
+function logo(s){
+  return `<svg class="logo" width="${s}" height="${s}" viewBox="0 0 32 32" aria-hidden="true"><rect x="1" y="1" width="30" height="30" rx="8" fill="#c8324b"/>
+    <g clip-path="url(#roadclip)"><path d="M11 31C11 21 21 21 21 13C21 8 17 6 16 1" fill="none" stroke="#fff" stroke-width="7"/>
+    <path d="M11 31C11 21 21 21 21 13C21 8 17 6 16 1" fill="none" stroke="#c8324b" stroke-width="1.4" stroke-dasharray="2.4 2.2"/></g></svg>`;
+}
+/* Signal bars: n of 3 lit, in a status colour */
+function bars(n, tone){
+  const col = {ok:'var(--success-fg)', warn:'var(--warning-fg)', err:'var(--error-fg)', dis:'var(--text-disabled)'}[tone] || 'var(--text-disabled)';
+  const b = [[3,11,3],[8,7,7],[13,3,11]].map(([x,y,h],k)=>`<rect x="${x}" y="${y}" width="3" height="${h}" rx="1" fill="${k<n?col:'var(--text-disabled)'}"/>`).join('');
+  return `<svg width="18" height="16" viewBox="0 0 18 16" aria-hidden="true">${b}</svg>`;
+}
+
+/* ---------- Content ---------- */
+const STATES = [
+  ['first','First start'],['off','Off'],['connecting','Connecting'],['fallingback','Connecting, falling back'],
+  ['connected','Connected'],['somefail','Connected, some sites fail'],['switched','Switched'],['failing','Trouble, all failing'],['troubleoff','Trouble, switching off'],
+  ['offline','No internet'],['rerank','Searching'],['conflict','Conflict'],
+  ['err-download','Setup: couldn’t download'],['err-av','Setup: antivirus'],['err-damaged','Setup: damaged'],
+  ['nobypass','No bypass needed'],['notests','No test sites']
+];
+const PHASES = [['consent','Driver notice'],['download','Downloading'],['verify','Verifying'],['rank','Finding the best method'],['ready','Ready']];
+const ACCENTS = [['blue','Windows blue','#0067c0'],['salmon','Salmon','#e8a598'],['green','Green','#107c10'],['purple','Purple','#8764b8']];
+const TASKBAR = 48;
+/* [key, label, physical W, physical H, scale] */
+const MSCREENS = [
+  ['480','854×480 at 100%',854,480,1],
+  ['768','1366×768 at 100%',1366,768,1],
+  ['1080','1920×1080 at 100%',1920,1080,1],
+  ['1080-125','1920×1080 at 125%',1920,1080,1.25],
+  ['1440-125','2560×1440 at 125%',2560,1440,1.25],
+  ['2160-150','3840×2160 at 150%',3840,2160,1.5],
+  ['2160-100','3840×2160 at 100%',3840,2160,1]
+];
+/* Preferences sizes: [key, label, logical w, logical h (null = maximized), screen W, H, scale] */
+const PSIZES = [
+  ['min','420×400 (minimum)',420,400,1920,1080,1],
+  ['720','720×600',720,600,1920,1080,1],
+  ['max','1000×900 (maximum)',1000,900,1920,1080,1],
+  ['480p','On an 854×480 screen (opens maximized)',null,null,854,480,1]
+];
+const SHORT = {'www.deviantart.com':'DeviantArt','x.com':'X','www.youtube.com':'YouTube','discord.com':'Discord'};
+const KNOWN_BLOCKED = ['deviantart','x.com','twitter.com','pixiv','wixmp','reddit'];
+const DEF_TESTS = [
+  {d:'www.deviantart.com', blocked:true,  ms:182},
+  {d:'x.com',              blocked:true,  ms:620},
+  {d:'www.youtube.com',    blocked:false, ms:340},
+  {d:'discord.com',        blocked:false, ms:71}
+];
+const DEF_LISTS = {
+  except: [{d:'www.hbl.com'},{d:'www.nadra.gov.pk'},{d:'www.meezanbank.com'}],
+  only:   [{d:'images-wixmp-ed30a86b8c4ca887773594c2.wixmp.com'},{d:'st.deviantart.net'}]
+};
+/* Ranked methods: the 7 named rows from the brief, then the rest of the 40. fails = test sites it didn't open in the last search. */
+const STRATS = [
+  {g:'PTCL', n:'fake (md5)', ms:182, fails:[]},
+  {g:'PTCL', n:'hostfakesplit (md5)', ms:195, fails:[]},
+  {g:'kinlay0', n:'DOUBLE FAKE ALT', ms:240, fails:[]},
+  {g:'PTCL', n:'fakedsplit (md5)', ms:251, fails:[]},
+  {g:'kinlay0', n:'EXP2', ms:540, fails:[]},
+  {g:'kinlay0', n:'SIMPLE FAKE ALT3', ms:210, fails:['www.deviantart.com']},
+  {g:'zapret2', n:'multisplit', fails:['www.deviantart.com','x.com']}
+];
+for(let k=8; k<=40; k++) STRATS.push({g: k%3===0 ? 'zapret2' : 'kinlay0', n:`catalogue method ${k}`,
+  fails: k<20 ? ['x.com'] : [23,31,37].includes(k) ? ['www.deviantart.com','x.com','www.youtube.com'] : ['www.deviantart.com','x.com']});
+
+const S = {
+  state:'connected', phase:'consent', theme:'auto', accent:'blue', mscreen:'1080', psize:'min', prefs:true,
+  pinned:null, fallback:true, mode:'except', listOpen:false, about:false, dd:false, adding:false, addMsg:null,
+  appScale:1, scalePending:null, fading:false, dialog:null, howto:false, rechecking:false, rechecked:false, details:false, searchFrom:'on', fbBefore:true, pickNote:null, startWin:false, every:'5 minutes',
+  tests: DEF_TESTS.map(x=>({...x})), lists:{except:DEF_LISTS.except.map(x=>({...x})), only:DEF_LISTS.only.map(x=>({...x}))},
+  notes:{}, msg:null
+};
+
+const short = d => SHORT[d] || d;
+const fullname = i => `${STRATS[i].g} ${STRATS[i].n}`;
+const ON_STATES = ['connecting','fallingback','connected','somefail','switched','failing','troubleoff','offline','notests'];
+const ready = () => S.state==='first' && S.phase==='ready';
+const live = () => ON_STATES.includes(S.state) || ready();
+const isErr = () => S.state.startsWith('err-');
+const setupPending = () => (S.state==='first' && S.phase!=='ready') || isErr() || S.state==='notsetup';
+const searching = () => S.state==='rerank' || (S.state==='first' && S.phase==='rank');
+function inUse(){ if(S.pinned!==null) return S.pinned; return S.state==='switched' ? 1 : 0; }
+function joinNames(a){ if(!a.length) return ''; if(a.length===1) return a[0]; return a.slice(0,-1).join(', ') + ' and ' + a[a.length-1]; }
+const blockedNames = () => joinNames(S.tests.filter(t=>t.blocked).map(t=>short(t.d))) || 'Your sites';
+const allTestNames = () => joinNames(S.tests.map(t=>short(t.d))) || 'Your sites';
+const plural = (names) => names.includes(' and ') ? 'are' : 'is';
+
+/* ---------- Main window: the front ---------- */
+function front(){
+  const bn = blockedNames();
+  const A = (t, act, cls='') => ({t, act, cls});
+  const s = S.state;
+  if(s==='first'){
+    if(S.phase==='consent') return {st:'Setting up', line:'Raasta needs a network driver first', btn:'dis',
+      msg:{kind:'info', title:'Raasta needs a network driver', text:'Raasta uses WinDivert, a free Windows driver, to change how your web traffic leaves this PC. Some antivirus apps warn about it. Nothing is downloaded until you continue.', acts:[A('Continue','consent','accent'), A('Not now','notnow')]}};
+    if(S.phase==='ready') return {st:'Connected', line:`${bn} open`, btn:'on'};
+    const L = {download:['Downloading the engine · <span class="num">3.1 of 9.9 MB</span>', 31], verify:['Checking the files', null], rank:['Finding the best method · <span class="num">12 of 40</span> tested', 30]}[S.phase];
+    return {st:'Setting up', line:L[0], btn:'busydis', prog: L[1]===null ? 'ind' : L[1], msg:{kind:'info', title:'Only this once, about 5–8 minutes', text:'Blocked sites won’t open until it finishes. You can close this window.', steps:true}};
+  }
+  switch(s){
+    case 'off': return {st:'Off', line:`Turn on to open ${bn}`, btn:'off'};
+    case 'connecting': return {st:'Connecting…', line:'', btn:'busy', prog:'ind'};
+    case 'fallingback': return {st:'Connecting…', line:'Trying another method', btn:'busy', prog:'ind'};
+    case 'connected': case 'somefail': { const pf = currentFails();
+      if(!pf.length) return {st:'Connected', line:`${bn} open`, btn:'on'};
+      const opens = S.tests.filter(t=>t.blocked && !pf.includes(t.d)).map(t=>short(t.d)), fn = joinNames(pf.map(short));
+      const verb = pf.length>1 ? 'don’t' : 'doesn’t';
+      return {st:'Connected', line: opens.length ? `${joinNames(opens)} open` : 'Raasta is on', btn:'on',
+        msg:{kind:'warning', title:'Not all your test sites open', text: S.rechecking ? 'Checking your sites again…' : `${S.rechecked ? 'Checked again: ' : ''}${fn} ${verb} open with this method`,
+          acts:[{t: S.rechecking ? 'Checking…' : 'Try again', act:'recheck', cls:'', dis:S.rechecking}, A('Find the best method','askfind','accent')]}}; }
+    case 'notsetup': return {st:'Not set up', line:'Raasta needs the driver to work', btn:'dis', msg:{acts:[A('Set up now','setup','accent')]}};
+    case 'switched': return {st:'Connected', line:`${bn} open again · method switched`, btn:'on'};
+    case 'failing': return {st:'Sites don’t open', line:`${bn} ${plural(bn)} blocked again`, btn:'on',
+      msg:{kind:'warning', title:'Your provider may have changed how it blocks', text:'None of the methods that worked open your sites now.', acts:[A('Find the best method','askfind','accent')]}};
+    case 'troubleoff': return {st:'Sites don’t open', line:'DeviantArt is blocked again', btn:'on',
+      msg:{kind:'warning', title:'Automatic switching is off', text:'Raasta is waiting for you before it changes the method.', acts:[A('Try the next method','trynext','accent')]}};
+    case 'offline': return {st:'No internet', line:'Raasta will try again when you’re back online', btn:'on',
+      msg:{kind:'info', title:'No internet connection', text:'Check your Wi-Fi or cable. Raasta last worked at 18:44.'}};
+    case 'rerank': return {st:'Searching…', line:'<span class="num">17 of 40</span> methods tested · about 4 min left', btn:'busydis', prog:42.5,
+      msg:{kind:'info', title:'Protection is off while it searches', text: S.searchFrom==='off' ? 'Raasta stays off afterwards.' : 'Raasta turns back on with the best method.', acts:[A('Cancel','cancelfind')]}};
+    case 'conflict': return {st:'Can’t connect', line:'Another bypass app is running', btn:'dis',
+      msg:{kind:'error', title:'zapret2-gui is running', text:'Raasta can’t start while it does.', acts:[A('Stop it for me','askstop','accent')], howto:true}};
+    case 'err-download': return {st:'Not installed', line:'Couldn’t download the engine', btn:'dis',
+      msg:{kind:'error', title:'Check your internet', text:'Raasta couldn’t reach GitHub to download the engine. Nothing was changed.', acts:[A('Retry','retry','accent')]}};
+    case 'err-av': return {st:'Not installed', line:'Your antivirus removed a file Raasta needs', btn:'dis',
+      msg:{kind:'error', title:'Allow Raasta in your antivirus', text:'Restore the file from quarantine, then press Retry.', acts:[A('Retry','retry','accent')], details:'The file is WinDivert64.sys, the network driver Raasta uses.'}};
+    case 'err-damaged': return {st:'Not installed', line:'The download was damaged', btn:'dis',
+      msg:{kind:'error', title:'Nothing was changed', text:'Press Retry to download it again.', acts:[A('Retry','retry','accent')]}};
+    case 'nobypass': return {st:'Not needed', line:`${allTestNames()} already open without Raasta`, btn:'off', label:'Turn on anyway',
+      msg:{kind:'info', title:'Your sites already open on this connection', text:'Turning Raasta on won’t change anything for them.'}};
+    case 'notests': return {st:'On', line:'Not checked: no test sites', btn:'on',
+      msg:{kind:'warning', title:'Add a test site so Raasta can check it’s working', acts:[A('Add test sites','gotests','accent')]}};
+  }
+}
+function infobar(m){
+  if(!m.title) return `<div class="ib-only">${(m.acts||[]).map(a=>`<button class="btn ${a.cls}" data-act="${a.act}">${a.t}</button>`).join('')}</div>`;
+  const icn = {info:'info', warning:'warn', error:'error', success:'check'}[m.kind];
+  let steps = '';
+  if(m.steps){
+    const order = ['download','verify','rank'], idx = order.indexOf(S.phase);
+    steps = `<div class="steps">` + [['Download the engine'],['Check the files'],['Find the best method']].map(([t],i)=>{
+      const st = i<idx ? 'done' : i===idx ? 'cur' : 'pend';
+      return `<div class="stp ${st}">${ic(st==='done'?'check':st==='cur'?'dotc':'circle',16)}<span>${t}</span></div>`;
+    }).join('') + `</div>`;
+  }
+  const acts = (m.acts||[]).map(a=>`<button class="btn ${a.cls}" data-act="${a.act}" ${a.dis?'disabled':''}>${a.t}</button>`).join('')
+    + (m.howto ? `<button class="link" data-act="howto">${S.howto?'Hide the steps':'How to stop it yourself'}</button>` : '')
+    + (m.details ? `<button class="link" data-act="details">${S.details?'Hide details':'Details'}</button>` : '');
+  return `<div class="ib ${m.kind}" role="status"><span class="ib-ic">${ic(icn)}</span><div class="ib-b"><div class="ib-t">${m.title}</div>${m.text?`<div class="ib-m">${m.text}</div>`:''}${steps}
+    ${acts?`<div class="ib-a">${acts}</div>`:''}
+    ${m.details && S.details ? `<div class="howto">${m.details}</div>` : ''}
+    ${m.howto && S.howto ? `<div class="howto">In Task Manager, open Details, select <b>winws.exe</b> and press End task.</div>` : ''}</div>
+    ${m.dismiss?`<button class="ibtn x" title="Dismiss" data-act="${m.dismiss}">${ic('x',16)}</button>`:''}</div>`;
+}
+function dialogHtml(where){
+  if(!S.dialog || S.dialog.where!==where) return '';
+  const D = {
+    find: ['Find the best method?', live() ? 'Blocked sites won’t open for about 5–8 minutes while Raasta tests 40 methods. Raasta turns back on with the best one when it finishes.' : 'Raasta tests 40 methods, about 5–8 minutes. Protection is off while it searches. Raasta stays off afterwards.', 'Find the best method', 'dofind'],
+    stop: ['Stop zapret2-gui?', 'This ends zapret2-gui’s engine. zapret2-gui itself stays installed. Then Raasta connects.', 'Stop it and connect', 'dostop']
+  }[S.dialog.kind];
+  return `<div class="smoke"><div class="dlg" role="dialog" aria-modal="true" aria-label="${D[0]}"><div class="dlg-b"><h4>${D[0]}</h4><p>${D[1]}</p></div>
+    <div class="dlg-f"><button class="btn accent" data-act="${D[3]}">${D[2]}</button><button class="btn" data-act="closedlg">Cancel</button></div></div></div>`;
+}
+function mainWin(compact, isLive){
+  const f = front();
+  const kind = f.btn;
+  const on = kind==='on', busy = kind==='busy', dis = kind==='dis' || kind==='busydis';
+  const label = f.label || (on ? 'Disconnect' : busy ? 'Cancel' : 'Connect');
+  const act = f.btnAct || (on || busy ? 'disconnect' : 'connect');
+  const prog = f.prog === undefined ? '' : f.prog==='ind' ? `<div class="bar ind"><i></i></div>` : `<div class="bar"><i style="width:${f.prog}%"></i></div>`;
+  return `<div class="win mwin ${compact?'compact':''} ${isLive&&S.fading?'fading':''}" style="zoom:${S.appScale}" ${isLive?'data-live="main"':''}>
+    <div class="tbar">${logo(20)}<span class="name">Raasta</span><span class="sp"></span>
+      <button class="menu-btn" title="Preferences" aria-label="Open Preferences" aria-expanded="${S.prefs}" data-act="openprefs">${ic('menu',18)}</button>
+      <button class="cap" title="Minimize" aria-label="Minimize">${ic('min',14,'',1)}</button><button class="cap close" title="Close" aria-label="Close">${ic('close',14,'',1)}</button></div>
+    <div class="front">
+      <div class="grp">
+        <button class="big ${on?'on':''} ${busy?'busy':''}" ${dis?'disabled':''} data-act="${act}" aria-label="${label}">${ic('power',44,'',1.4)}<span class="bl">${label}</span></button>
+        <div class="state">${f.st}</div>
+        ${f.line ? `<div class="sline">${f.line}</div>` : ''}
+        ${prog}
+      </div>
+      ${f.msg ? infobar(f.msg) : ''}
+    </div>
+    ${isLive ? dialogHtml('main') : ''}
+  </div>`;
+}
+
+/* ---------- Preferences ---------- */
+function testsBaseline(){ return S.tests.filter(t=>!t.added); }
+function effFails(i){
+  if(S.state==='somefail' && i===inUse()) return ['www.deviantart.com'];
+  if(S.state==='switched' && i===0) return ['www.deviantart.com'];
+  if(S.state==='failing' && i<5) return ['www.deviantart.com','x.com'];
+  return STRATS[i].fails;
+}
+function failsOf(i){ const base = testsBaseline(); return effFails(i).filter(d=>base.some(t=>t.d===d)); }
+function currentFails(){ return (['connected','somefail'].includes(S.state) || ready()) ? failsOf(inUse()).filter(d=>S.tests.some(t=>t.d===d && t.blocked)) : []; }
+function methodResult(i){
+  const base = testsBaseline(); const N = base.length;
+  if(!N) return {ok:false, txt:'Not checked: no test sites'};
+  const f = effFails(i).filter(d=>base.some(t=>t.d===d));
+  if(!f.length) return {ok:true, txt:`Opens all ${N}`};
+  return {ok:false, txt:`Opens ${N-f.length} of ${N} · ${joinNames(f.map(short))} blocked`};
+}
+function sigFor(ms){ return ms<200 ? [3,'ok','Fast'] : ms<500 ? [2,'warn','A little slow'] : [1,'err','Slow']; }
+const latCls = ms => 'lat-' + sigFor(ms)[1];
+function rankOrder(){
+  const ids = STRATS.map((_,i)=>i);
+  if(S.state==='switched' && S.pinned===null){ ids.splice(0,1); ids.splice(4,0,0); }
+  const pass = ids.filter(i=>methodResult(i).ok), fail = ids.filter(i=>!methodResult(i).ok);
+  return {pass, fail};
+}
+
+function sitesCard(two){
+  const mode = S.mode;
+  const line = mode==='except' ? 'Raasta works on every site. Add a site here if it breaks with Raasta on.' : 'Raasta opens only the sites in your list. Everything else is untouched.';
+  two = false; /* A17: the list stays collapsed in two columns too */
+  const own = S.lists[mode];
+  const auto = mode==='only' ? S.tests.filter(t=>t.blocked && !own.some(o=>o.d===t.d)) : [];
+  const count = own.length + auto.length;
+  const title = mode==='except' ? `Leave these alone` : `Your sites`;
+  const open = two || S.listOpen;
+  let body = '';
+  if(open){
+    const rows = auto.map(t=>`<div class="lrow"><span class="ic">${ic('globe',16)}</span><div class="txt"><div class="t"><span class="clip" title="${t.d}">${t.d}</span></div><div class="d">added automatically (test site)</div></div><span class="auto"></span></div>`)
+      .concat(own.map(o=>{
+        const n = S.notes[mode+'|'+o.d];
+        const sub = n ? `<div class="d ${n.ok?'ok':'acc'}">${n.text}</div>` : '';
+        return `<div class="lrow"><span class="ic">${ic('globe',16)}</span><div class="txt"><div class="t"><span class="clip" title="${o.d}">${o.d}</span></div>${sub}</div>
+          <button class="ibtn" title="Remove ${o.d}" aria-label="Remove ${o.d}" data-act="lremove" data-d="${o.d}">${ic('x',16)}</button></div>`;
+      })).join('');
+    body = (rows || `<div class="empty-l">${mode==='except' ? 'Nothing here. Raasta works on every site.' : 'No sites yet. Add one that’s blocked for you.'}</div>`)
+      + `<div class="addrow"><input class="field" name="site" data-field="list" placeholder="${mode==='except'?'A site that breaks with Raasta on':'Add a site, like www.example.com'}" aria-label="Add a site"><button class="btn" data-act="ladd">Add</button></div>`
+      + (S.msg ? `<div class="imsg ${S.msg.kind}">${S.msg.text}</div>` : '');
+  }
+  const head = two
+    ? `<div class="row"><span class="ic">${ic('globe')}</span><div class="txt"><div class="t">${title} <span class="tone-sec num">(${count})</span></div></div></div>`
+    : `<div class="row click" data-act="listopen" role="button" tabindex="0" aria-expanded="${open}"><span class="ic">${ic('globe')}</span><div class="txt"><div class="t">${title} <span class="tone-sec num">(${count})</span></div></div><span class="tone-sec" style="display:flex">${ic(open?'chevU':'chevD',16)}</span></div>`;
+  return `<h3 class="sec">Sites</h3><div class="card">
+    <div class="blk"><div class="seg" role="radiogroup" aria-label="Where Raasta works">
+      <button role="radio" aria-checked="${mode==='except'}" data-act="mode" data-v="except">All sites except these</button>
+      <button role="radio" aria-checked="${mode==='only'}" data-act="mode" data-v="only">Only these sites</button></div>
+      <div class="modeline">${line}</div><div class="modeline" style="margin-top:4px">Each mode keeps its own list.</div></div>
+    ${head}${body}</div>`;
+}
+
+function usingInfo(){
+  const s = S.state, i = inUse();
+  const noM = {lab:'Using', nm:'No method yet', n:0, tone:'dis', words:'Available after setup'};
+  if(setupPending() && !(S.state==='first' && S.phase==='rank')) return noM;
+  if(searching()) return {lab:'Using', nm:'None while searching', n:0, tone:'dis', words:'Searching'};
+  const nm = fullname(i), ms = STRATS[i].ms || 230;
+  if(['off','nobypass','conflict'].includes(s)) return {lab:'Will use', nm, n:0, tone:'dis', words:'Off'};
+  if(s==='connecting' || s==='fallingback') return {lab:'Using', nm: s==='fallingback' ? fullname(1) : nm, n:0, tone:'dis', words:'Checking…'};
+  if(s==='offline') return {lab:'Using', nm, n:0, tone:'dis', words:'No internet'};
+  if(s==='failing' || s==='troubleoff') return {lab:'Using', nm, n:0, tone:'err', words:'Blocked'};
+  if(s==='notests') return {lab:'Using', nm, n:0, tone:'dis', words:'Not checked'};
+  const pf = currentFails();
+  if(pf.length){ const N = testsBaseline().length; return {lab:'Using', nm, n:0, tone:'dis', words:`Opens ${N-pf.length} of ${N}`}; }
+  const [n,tone,w] = sigFor(ms);
+  return {lab:'Using', nm, n, tone, cls:'lat-'+tone, words:`${w} · <span class="num">${ms} ms</span>`};
+}
+function tileResult(t){
+  const s = S.state;
+  const canFind = !setupPending() && s!=='conflict' && S.tests.length>0;
+  const BL = {x:true, txt: canFind ? 'Blocked · <button class="link" data-act="askfind">Find the best method</button>' : 'Blocked', err:true};
+  if(t.checking || (S.rechecking && t.blocked)) return {dot:'checking', txt:'Checking…'};
+  if(setupPending() && !searching()) return {dot:'idle', txt:'Not checked yet'};
+  if(s==='offline') return {dot:'idle', txt:'No internet'};
+  if(!t.blocked) return {dot:'okring', txt:`Opens without <span style="white-space:nowrap">Raasta · <span class="num ${latCls(t.ms||240)}">${t.ms||240} ms</span></span>`};
+  if(searching()) return {dot:'checking', txt:'Being tested'};
+  if(s==='connecting' || s==='fallingback') return {dot:'checking', txt:'Checking…'};
+  const ms = t.ms || 240;
+  if(s==='failing') return BL;
+  const OK = v => ({dot:latCls(v), cls:latCls(v), txt:`Opens · <span class="num">${v} ms</span>`});
+  if(s==='troubleoff') return t.d==='www.deviantart.com' ? BL : OK(ms);
+  if(currentFails().includes(t.d)) return BL;
+  if(live()) return OK(s==='switched'?ms+13:ms);
+  return BL;
+}
+function methodCard(){
+  const u = usingInfo();
+  const pinned = S.pinned!==null && !searching() && !setupPending();
+  const noTests = !S.tests.length;
+  const canFind = !setupPending() && S.state!=='conflict' && !noTests;
+  const canChoose = !setupPending() && !searching();
+  let findPart;
+  if(searching()){
+    const txt = S.state==='rerank' ? '<span class="num">17 of 40</span> methods tested · about 4 min left' : '<span class="num">12 of 40</span> methods tested · about 5 min left';
+    const pct = S.state==='rerank' ? 42.5 : 30;
+    findPart = `<div class="acts"><button class="btn" data-act="cancelfind" ${S.state==='rerank'?'':'disabled'}>Cancel</button></div>
+      <div class="srch">${txt}<div class="bar"><i style="width:${pct}%"></i></div></div>`;
+  } else {
+    findPart = `<div class="acts"><button class="btn accent" data-act="askfind" ${canFind?'':'disabled'}>Find the best method</button>
+      <div class="ddw"><button class="btn" data-act="dd" aria-haspopup="listbox" aria-expanded="${S.dd}" ${canChoose?'':'disabled'}>Choose ${ic('chevD',16)}</button>${S.dd?dropdown():''}</div></div>
+      <div class="rule">Finds the method that opens all your test sites, then picks the fastest.</div>`;
+  }
+  let tiles = S.tests.map(t=>{
+    const r = tileResult(t);
+    return `<div class="tile"><div class="top">${r.x ? `<span class="bx">${ic('x',12,'',2)}</span>` : `<span class="dot ${r.dot}"></span>`}<span class="tn clip" title="${t.d}">${short(t.d)}</span></div>
+      <div class="tr ${r.err?'err':''} ${r.cls||''}">${r.txt}</div>
+      <button class="ibtn rm" title="Remove ${t.d}" aria-label="Remove ${t.d}" data-act="tremove" data-d="${t.d}">${ic('x',14)}</button></div>`;
+  }).join('');
+  tiles += S.adding
+    ? `<div class="tile adding"><div class="ar"><input class="field" name="testsite" data-field="test" placeholder="A site, like www.reddit.com" aria-label="Add a test site"><button class="btn" data-act="tadd">Add</button><button class="ibtn" title="Cancel" aria-label="Cancel" data-act="tcancel">${ic('x',16)}</button></div>${S.addMsg?`<div class="am ${S.addMsg.kind}">${S.addMsg.text}</div>`:''}</div>`
+    : `<button class="tile plus" data-act="tplus" aria-label="Add a test site">${ic('plus',16)}Add</button>`;
+  const noT = noTests ? `<div class="notests"><span>Add a test site so Raasta can check it’s working.</span><button class="btn sm" data-act="restore">Restore default sites</button></div>` : '';
+  return `<h3 class="sec">Method</h3><div class="card method">
+    <div class="blk"><div class="using"><div class="txt"><div class="lab">${u.lab}</div><div class="nm">${u.nm}</div>
+      ${pinned?`<div class="pinned"><span class="badge">Pinned</span><button class="link" data-act="unpin">Unpin</button></div>`:''}</div>
+      <span class="sig ${u.cls || (u.tone==='err'?'tone-err':'')}">${bars(u.n,u.tone)}<span>${u.words}</span></span></div>
+      ${S.pickNote && S.pinned===S.pickNote.i ? `<div class="pnote" role="status"><span>This method doesn’t open ${joinNames(S.pickNote.fails.map(short))}.</span><button class="btn sm" data-act="keep">Keep</button><button class="btn sm" data-act="undo">Undo</button></div>` : ''}</div>
+    <div class="blk"><div class="tlabel">Test sites</div>${noT}<div class="tiles">${tiles}</div></div>
+    <div class="blk">${findPart}</div>
+    <div class="row"><span class="ic">${ic('fallback')}</span><div class="txt"><div class="t">Switch automatically if it stops working</div>${S.pinned!==null?'<div class="d">Off while a method is pinned</div>':''}</div>
+      <button class="sw ${S.fallback?'on':''}" role="switch" aria-checked="${S.fallback}" aria-label="Switch automatically if it stops working" data-act="fallback" ${S.pinned!==null?'disabled':''}></button></div>
+  </div>`;
+}
+function dropdown(){
+  const {pass, fail} = rankOrder();
+  const cur = inUse();
+  let rank = 0;
+  const item = i => {
+    rank++;
+    const r = methodResult(i), ms = STRATS[i].ms;
+    const sg = r.ok && ms ? sigFor(ms) : [0,'dis',''];
+    const cur = inUse();
+    const sel = S.pinned===i || (S.pinned===null && i===cur && live());
+    return `<button class="mo ${sel?'sel':''}" role="option" aria-selected="${S.pinned===i}" data-act="pick" data-i="${i}">
+      <span class="rk">${rank}</span><span class="txt"><span class="t" style="display:block">${fullname(i)}</span><span class="d" style="display:block">${r.txt}${r.ok&&ms?` · <span class="num lat-${sg[1]}">${ms} ms</span>`:''}</span></span>
+      ${bars(sg[0],sg[1])}<span class="ck">${S.pinned===i?ic('tick',16):''}</span></button>`;
+  };
+  return `<div class="dd" role="listbox" aria-label="Ranked methods">
+    ${pass.length?`<div class="dd-h">Open all your test sites (${pass.length})</div>${pass.map(item).join('')}`:''}
+    ${fail.length?`<div class="dd-h">Don’t open all of them (${fail.length})</div>${fail.map(item).join('')}`:''}</div>`;
+}
+function generalCard(){
+  return `<h3 class="sec">General</h3><div class="card">
+    <div class="row"><span class="ic">${ic('start')}</span><div class="txt"><div class="t">Start with Windows</div></div>
+      <button class="sw ${S.startWin?'on':''}" role="switch" aria-checked="${S.startWin}" aria-label="Start with Windows" data-act="startwin"></button></div>
+    <div class="row"><span class="ic">${ic('clock')}</span><div class="txt"><div class="t">Check every</div></div>
+      <select class="combo" name="every" aria-label="Check every" data-field="every">${['1 minute','5 minutes','15 minutes','30 minutes'].map(o=>`<option ${o===S.every?'selected':''}>${o}</option>`).join('')}</select></div>
+    <div class="row stack"><span class="ic">${ic('zoom')}</span><div class="txt"><div class="t">Size of Raasta</div><div class="d">Makes the text and windows bigger or smaller.</div>${S.scalePending!==null?'<div class="d" style="color:var(--text)">Raasta’s windows will reopen at the new size. The connection stays on.</div>':''}</div>
+      <div class="ctl"><select class="combo scale" name="scale" aria-label="Size of Raasta" data-field="scale">${SCALES.map(v=>{ const fit = !!mainFit(v); const cur = S.scalePending!==null ? S.scalePending : S.appScale; return `<option value="${v}" ${v===cur?'selected':''} ${fit?'':'disabled'}>${fmtK(v)}${v===1?' (default)':''}${fit?'':' (too big for this screen)'}</option>`; }).join('')}</select>${S.scalePending!==null?'<button class="btn accent" data-act="applyscale">Apply</button>':''}</div></div>
+    <div class="row click" role="button" tabindex="0"><span class="ic">${ic('folder')}</span><div class="txt"><div class="t">Open config folder</div></div><span class="tone-sec" style="display:flex">${ic('chevR',16)}</span></div>
+    <div class="row click" data-act="about" role="button" tabindex="0" aria-expanded="${S.about}"><span class="ic">${logo(20)}</span><div class="txt"><div class="t">About Raasta</div><div class="d">Version <span class="num">0.1.0</span> · GPL-3.0</div></div><span class="tone-sec" style="display:flex">${ic(S.about?'chevU':'chevD',16)}</span></div>
+    ${S.about?`<div class="lrow" style="padding-left:50px"><div class="txt"><div class="t">zapret2 <span class="num">v1.0.8</span></div><div class="d">by bol-van · MIT · the bypass engine</div></div></div>
+      <div class="lrow" style="padding-left:50px"><div class="txt"><div class="t">WinDivert <span class="num">2.2.2</span></div><div class="d">LGPL · the network driver the engine uses</div></div></div>`:''}
+  </div>`;
+}
+/* App scale: everything in both windows is multiplied by k (CSS zoom on the window). */
+const SCALES = [0.9, 1, 1.1, 1.25, 1.5];
+const fmtK = k => `${k}×`;
+function mainFit(k){
+  const z = MSCREENS.find(x=>x[0]===S.mscreen); const [, , SW, SH, sc] = z;
+  const workW = SW/sc, workH = SH/sc - TASKBAR;
+  if(360*k > workW) return null;
+  if(520*k + 40 <= workH) return {compact:false, wh:520};
+  if(420*k <= workH) return {compact:true, wh:420};
+  return null;
+}
+function prefSize(){
+  const z = PSIZES.find(x=>x[0]===S.psize);
+  const [, label, w, h, SW, SH, sc] = z;
+  const k = S.appScale, max = w===null;
+  const workW = Math.round(SW/sc), workH = Math.round(SH/sc) - TASKBAR;
+  const W = max ? workW : Math.min(workW, Math.round(w*k)), H = max ? workH : Math.min(workH, Math.round(h*k));
+  return {label, W, H, iw: W/k, ih: H/k, bw:w, bh:h, k, max, SW, SH, sc};
+}
+function prefsWin(isLive){
+  const {iw:W, ih:H, max, k} = prefSize();
+  const two = W >= 900;
+  const cols = two
+    ? `<div class="pcols"><div>${methodCard()}</div><div>${sitesCard(true)}${generalCard()}</div></div>`
+    : `<div class="pcols"><div>${methodCard()}${sitesCard(false)}${generalCard()}</div></div>`;
+  return `<div class="win pwin ${two?'two':''} ${W<600?'narrow':''} ${isLive&&S.fading?'fading':''}" style="width:${W}px;height:${H}px;zoom:${k};${max?'border-radius:0':''}" ${isLive?'data-live="prefs"':''}>
+    <div class="tbar">${logo(16)}<span class="name">Raasta Preferences</span><span class="sp"></span>
+      <button class="cap" title="Minimize" aria-label="Minimize">${ic('min',14,'',1)}</button><button class="cap close" title="Close" aria-label="Close Preferences" data-act="pclose">${ic('close',14,'',1)}</button></div>
+    <div class="pscroll"><div class="pin-w">${cols}</div></div>
+    ${isLive ? dialogHtml('prefs') : ''}
+  </div>`;
+}
+
+/* ---------- Tray (reused; road logo with a state badge) ---------- */
+function tray(){
+  const s = S.state, on = live();
+  const why = s==='rerank' ? 'searching…' : s==='conflict' ? 'stop zapret2-gui first' : setupPending() ? 'setup not finished' : '';
+  const ok = ['connected','switched','somefail'].includes(s) || ready();
+  const some = currentFails().length>0;
+  const warn = ['failing','troubleoff'].includes(s), err = s==='conflict' || isErr();
+  const g = s==='notests' ? {bg:'var(--accent)', p:'<path d="M3.5 6h5"/>', tip:'On (not checked)'}
+    : s==='offline' ? {bg:'var(--text-secondary)', p:'<path d="m3.6 3.6 4.8 4.8"/>', tip:'No internet'}
+    : s==='notsetup' ? {bg:'var(--text-secondary)', p:'<path d="m3.6 3.6 4.8 4.8"/>', tip:'Not set up'}
+    : some ? {bg:'var(--warning-fg)', p:'<path d="M6 3v3.6M6 8.6v.1"/>', tip:'Connected, some sites don’t open'}
+    : ok ? {bg:'var(--success-fg)', p:'<path d="m3.5 6.2 1.8 1.8 3.4-3.6"/>', tip:'Connected'}
+    : warn ? {bg:'var(--warning-fg)', p:'<path d="M6 3v3.6M6 8.6v.1"/>', tip:'Sites don’t open'}
+    : err ? {bg:'var(--error-fg)', p:'<path d="M6 3v3.6M6 8.6v.1"/>', tip: s==='conflict'?'Can’t connect':'Not installed'}
+    : live() || s==='rerank' || s==='first' ? {bg:'var(--accent)', p:'<path d="M3.5 6h5"/>', tip: s==='rerank'?'Searching':s==='first'?'Setting up':'Connecting'}
+    : {bg:'var(--text-secondary)', p:'<path d="m3.6 3.6 4.8 4.8"/>', tip: s==='offline'?'No internet':s==='nobypass'?'Not needed':'Off'};
+  return `<div class="tray">
+    <div class="menu" role="menu">
+      <div class="mi ${why?'dis':''}">${ic('power',16)}${on?'Disconnect':'Connect'}${why?`<span class="why">(${why})</span>`:''}</div>
+      <div class="mi bold">${ic('window',16)}Open Raasta</div>
+      <div class="msep"></div>
+      <div class="mi">${ic('exit',16)}Quit</div>
+    </div>
+    <div class="taskbar"><span style="opacity:.7">${ic('chevU',16)}</span>
+      <span class="tray-ic" title="Raasta · ${g.tip}">${logo(16)}<span class="tg" style="background:${g.bg}"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${g.p}</svg></span></span>
+      <span class="clock">18:47<br>13/12/2026</span></div>
+    <div class="tray-tip">Raasta · ${g.tip}</div>
+  </div>`;
+}
+
+/* ---------- Screen preview: window to scale on a screen outline ---------- */
+const PREVIEW_W = 440;
+function screenBox(SW, SH, sc, inner){
+  const k = PREVIEW_W / SW;
+  return `<div class="screen" style="width:${PREVIEW_W}px;height:${Math.round(SH*k)}px">${inner(k)}<div class="tb" style="height:${Math.max(2, TASKBAR*sc*k)}px"></div></div>`;
+}
+function mainScreen(){
+  const z = MSCREENS.find(x=>x[0]===S.mscreen); const [, label, SW, SH, sc] = z;
+  const workH = SH/sc - TASKBAR, fit = mainFit(S.appScale) || {compact:true, wh:420}, compact = fit.compact, wh = fit.wh, a = S.appScale;
+  const box = screenBox(SW, SH, sc, k => {
+    const f = sc*k, x = SW*k - (360*a+12)*f, y = Math.max(0, SH/sc - TASKBAR - 12 - wh*a)*f;
+    return `<div class="mini" style="left:${x}px;top:${y}px;transform:scale(${f})">${mainWin(compact,false)}</div>`;
+  });
+  return {compact, wh, html:`<div class="frame"><div class="frame-cap"><b>Main window on a ${label} screen</b> (to scale; placed above the tray). Work area <span class="num">${Math.round(SW/sc)}×${Math.round(workH)}</span> logical px, so the ${compact?'<b>compact</b>':'normal'} layout is used: <span class="num">360×${wh} at ${fmtK(a)} = ${Math.round(360*a)}×${Math.round(wh*a)}</span> logical = <b class="num">${Math.round(360*a*sc)}×${Math.round(wh*a*sc)} px</b> at ${Math.round(sc*100)}%.</div>${box}</div>`};
+}
+function prefsScreen(){
+  const {label, W, H, iw, ih, bw, bh, k, max, SW, SH, sc} = prefSize();
+  const box = screenBox(SW, SH, sc, k => {
+    const f = sc*k;
+    const x = max ? 0 : (SW/sc - W)/2*f, y = max ? 0 : Math.max(0,(SH/sc - TASKBAR - H)/2)*f;
+    return `<div class="mini ${max?'max':''}" style="left:${x}px;top:${y}px;transform:scale(${f})">${prefsWin(false)}</div>`;
+  });
+  const scr = `${SW}×${SH} at ${Math.round(sc*100)}%`;
+  return `<div class="frame"><div class="frame-cap"><b>Preferences ${max?'maximized ':''}on a ${scr} screen</b> (to scale${max?'; fills the work area':'; centred'}). <span class="num">${max ? `${Math.round(iw)}×${Math.round(ih)}` : `${bw}×${bh}`} at ${fmtK(k)} = ${W}×${H}</span> logical${!max && (W<Math.round(bw*k) || H<Math.round(bh*k)) ? ' (limited to the work area)' : ''} = <b class="num">${Math.round(W*sc)}×${Math.round(H*sc)} px</b> at ${Math.round(sc*100)}% · ${iw>=900?'two columns':'one column'}.</div>${box}</div>`;
+}
+
+/* ---------- Render ---------- */
+function keepScroll(fn){
+  const q = sel => document.querySelector(sel);
+  const ps = q('[data-live=prefs] .pscroll'), pt = ps ? ps.scrollTop : 0;
+  const dd = q('[data-live=prefs] .dd'), dt = dd ? dd.scrollTop : 0;
+  const ae = document.activeElement, af = ae && ae.dataset ? ae.dataset.field : null, av = ae && ae.value;
+  fn();
+  const ps2 = q('[data-live=prefs] .pscroll'); if(ps2) ps2.scrollTop = pt;
+  const dd2 = q('[data-live=prefs] .dd'); if(dd2) dd2.scrollTop = dt;
+  if(af && af!=='every' && af!=='scale'){ const f = q(`[data-live=prefs] [data-field=${af}]`); if(f){ f.value = av; f.focus(); } }
+}
+function render(){
+  keepScroll(()=>{
+    const ms = mainScreen();
+    const p = prefSize();
+    const availW = Math.max(400, document.documentElement.clientWidth - 48);
+    const prefsScale = Math.min(1, availW / (p.W + 2));
+    const prefs1 = S.prefs
+      ? `<div class="frame"><div class="frame-cap"><b>Preferences, ${p.label}</b> · <span class="num">${p.W}×${p.H}</span> logical px at ${fmtK(p.k)}${prefsScale<1?` · shown at ${Math.round(prefsScale*100)}% to fit this page`:' · shown at 1:1'}. Its own window: close it with ×; ≡ opens it again.</div>
+         <div style="width:${Math.round((p.W+2)*prefsScale)}px;height:${Math.round((p.H+2)*prefsScale)}px"><div class="scaled" style="transform:scale(${prefsScale})">${prefsWin(true)}</div></div></div>`
+      : `<div class="frame"><div class="frame-cap"><b>Preferences is closed.</b> Press ≡ in the main window to open it.</div></div>`;
+    document.getElementById('stage').innerHTML =
+      `<div class="band-t">At 1:1</div>
+       <div class="band">
+         <div class="frame"><div class="frame-cap"><b>Main window</b> · <span class="num">360×${ms.wh} at ${fmtK(S.appScale)} = ${Math.round(360*S.appScale)}×${Math.round(ms.wh*S.appScale)}</span>${ms.compact?' (compact, for a work area under 560 px tall)':''} · fixed size, no maximize</div>${mainWin(ms.compact,true)}</div>
+         <div class="frame"><div class="frame-cap">Tray menu and icon</div>${tray()}</div>
+         ${prefs1}
+       </div>
+       <div class="band-t">On the screen, to scale</div>
+       <div class="band">${ms.html}${S.prefs?prefsScreen():''}</div>`;
+  });
+  const mark = (id, v) => document.querySelectorAll(`#${id} .pill[data-v]`).forEach(b=>b.setAttribute('aria-pressed', b.dataset.v===v));
+  mark('states', S.state); mark('phases', S.phase); mark('themes', S.theme); mark('accents', S.accent); mark('mscreens', S.mscreen); mark('psizes', S.psize);
+  document.getElementById('popen').setAttribute('aria-pressed', S.prefs);
+  document.getElementById('popen').textContent = S.prefs ? 'Open' : 'Closed';
+  document.getElementById('phases').hidden = S.state!=='first';
+  placeDropdown();
+  if(S.adding){ const f = document.querySelector('[data-live=prefs] [data-field=test]'); if(f && document.activeElement!==f) f.focus(); }
+}
+
+/* Keep the Choose list inside the Preferences window: open upward when there's more room above */
+function placeDropdown(){
+  const dd = document.querySelector('[data-live=prefs] .dd'); if(!dd) return;
+  const sc = dd.closest('.pscroll').getBoundingClientRect(), a = dd.parentElement.closest('.acts').getBoundingClientRect();
+  const k = sc.height / dd.closest('.pscroll').clientHeight || 1;
+  const below = (sc.bottom - a.bottom)/k - 12, above = (a.top - sc.top)/k - 12;
+  const up = below < 240 && above > below;
+  dd.classList.toggle('up', up);
+  dd.style.maxHeight = Math.max(160, Math.min(320, up ? above : below)) + 'px';
+}
+
+/* ---------- State changes ---------- */
+let timer = null;
+function setState(v){
+  clearTimeout(timer); S.state=v; S.dialog=null; S.howto=false; S.details=false; S.dd=false; S.pickNote=null; S.rechecking=false; S.rechecked=false;
+  if(v==='notests') S.tests = [];
+  else if(!S.tests.length) S.tests = DEF_TESTS.map(x=>({...x}));
+  if(v==='nobypass') S.tests.forEach(t=>t.blocked=false);
+  else S.tests.forEach(t=>{ const d = DEF_TESTS.find(x=>x.d===t.d); if(d) t.blocked = d.blocked; });
+  if(['first','rerank','notsetup'].includes(v) || isErr()){ if(S.pinned!==null) S.fallback = S.fbBefore; S.pinned=null; }
+  if(S.pinned===null){
+    if(v==='troubleoff') S.fallback = false;
+    if(v==='failing' || v==='switched' || v==='fallingback') S.fallback = true;
+  }
+  render();
+}
+function connectFlow(){ setState('connecting'); timer = setTimeout(()=>setState(S.tests.length?'connected':'notests'), 1800); }
+
+/* Domain clean-up and Add / Remove (reused from variant-a-r3, adapted to one list and a mode) */
+function hostOf(raw){
+  let s = (raw||'').trim().toLowerCase();
+  s = s.replace(/^[a-z]+:\/\//,'').replace(/[\/?#].*$/,'').replace(/:\d+$/,'');
+  return /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(s) ? s : null;
+}
+function note(key, text, ok, then){
+  S.notes[key] = {text, ok}; render();
+  if(then) setTimeout(()=>{ S.notes[key] = then; render(); setTimeout(()=>{ delete S.notes[key]; render(); }, 2500); }, 1300);
+}
+function listAdd(raw){
+  const d = hostOf(raw), mode = S.mode, L = S.lists[mode];
+  if(!d){ S.msg = {kind:'err', text:'That doesn’t look like a site address. Try something like hbl.com.'}; return render(); }
+  if(L.some(x=>x.d===d)){ S.msg = {kind:'info', text:`${d} is already in this list.`}; return render(); }
+  const test = S.tests.find(t=>t.d===d);
+  if(test && mode==='except'){ S.msg = {kind:'err', text:`${d} is one of your test sites. Remove it from Test sites first.`}; return render(); }
+  if(test && test.blocked && mode==='only'){ S.msg = {kind:'info', text:`${d} is a test site, so it’s already included.`}; return render(); }
+  S.msg = null; L.push({d});
+  const on = live(), key = mode+'|'+d;
+  if(mode==='except') note(key, on?'Applying…':'Added. Raasta will leave it alone.', !on, on?{text:'Applied · Raasta will leave it alone', ok:true}:null);
+  else note(key, on?'Checking…':'Added. Checked when Raasta is on.', !on, on?{text:'Opens with Raasta · 230 ms', ok:true}:null);
+}
+function testAdd(raw){
+  const d = hostOf(raw);
+  if(!d){ S.addMsg = {kind:'err', text:'That doesn’t look like a site address. Try something like www.reddit.com.'}; return render(); }
+  if(S.tests.some(t=>t.d===d)){ S.addMsg = {kind:'info', text:`${d} is already a test site.`}; return render(); }
+  if(S.mode==='except' && S.lists.except.some(x=>x.d===d)){ S.addMsg = {kind:'err', text:`${d} is in Leave these alone. Remove it there first.`}; return render(); }
+  const blocked = KNOWN_BLOCKED.some(k=>d.includes(k));
+  const t = {d, blocked, ms:240, added:true, checking:true};
+  S.tests.push(t); S.adding=false; S.addMsg=null;
+  if(S.state==='notests') S.state='connected';
+  render();
+  setTimeout(()=>{ t.checking=false; render(); }, 1300);
+}
+function testRemove(d){
+  S.tests = S.tests.filter(t=>t.d!==d);
+  if(!S.tests.length && live()) S.state='notests';
+  render();
+}
+
+/* ---------- Switchers ---------- */
+function pills(id, list, fn){
+  const el = document.getElementById(id);
+  list.forEach(([v,l,swc],k)=>{
+    const b = document.createElement('button'); b.className='pill'; b.dataset.v=v;
+    b.innerHTML = (id==='states'?`<span class="k">${k+1}</span>`:'') + (swc?`<span class="swatch" style="background:${swc}"></span>`:'') + l;
+    b.onclick = ()=>fn(v); el.appendChild(b);
+  });
+}
+pills('states', STATES, v=>{ if(v==='rerank') S.searchFrom='on'; setState(v); });
+pills('phases', PHASES, v=>{S.phase=v; render();});
+pills('themes', [['auto','Follow system'],['light','Light'],['dark','Dark']], v=>{ S.theme=v; if(v==='auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme=v; render(); });
+pills('accents', ACCENTS, v=>{ S.accent=v; if(v==='blue') delete document.documentElement.dataset.accent; else document.documentElement.dataset.accent=v; render(); });
+pills('mscreens', MSCREENS.map(([v,l])=>[v,l]), v=>{S.mscreen=v; if(!mainFit(S.appScale)) S.appScale = SCALES.filter(x=>mainFit(x)).pop() || 1; if(S.scalePending!==null && (!mainFit(S.scalePending) || S.scalePending===S.appScale)) S.scalePending = null; render();});
+(function(){
+  const el = document.getElementById('psizes');
+  const b = document.createElement('button'); b.className='pill'; b.id='popen'; b.onclick=()=>{ S.prefs=!S.prefs; S.dd=false; render(); }; el.appendChild(b);
+  pills('psizes', PSIZES.map(([v,l])=>[v,l]), v=>{S.psize=v; S.prefs=true; render();});
+})();
+window.addEventListener('resize', ()=>render());
+
+/* ---------- Clicks inside the windows ---------- */
+const stage = document.getElementById('stage');
+stage.addEventListener('click', e=>{
+  const t = e.target.closest('[data-act]');
+  if(S.dd && !e.target.closest('.ddw')){ S.dd=false; if(!t){ render(); return; } }
+  if(!t) return;
+  const where = t.closest('[data-live=prefs]') ? 'prefs' : 'main';
+  switch(t.dataset.act){
+    case 'openprefs': S.prefs = true; break;
+    case 'pclose': S.prefs = false; S.dd=false; break;
+    case 'connect': connectFlow(); return;
+    case 'disconnect': setState('off'); return;
+    case 'consent': S.phase='download'; break;
+    case 'notnow': setState('notsetup'); return;
+    case 'setup': S.phase='consent'; setState('first'); return;
+    case 'details': S.details = !S.details; break;
+    case 'gotests': S.prefs = true; S.adding = true; S.addMsg = null; render();
+      { const b = document.querySelector('[data-live=prefs] .tiles'); if(b) b.closest('.blk').scrollIntoView({block:'nearest'}); } return;
+    case 'askfind': S.dialog = {kind:'find', where}; S.dd=false; break;
+    case 'askstop': S.dialog = {kind:'stop', where}; break;
+    case 'closedlg': S.dialog = null; break;
+    case 'dofind': S.searchFrom = live() ? 'on' : 'off'; setState('rerank');
+      timer = setTimeout(()=>setState(S.searchFrom==='on' ? 'connected' : 'off'), 8000); return;
+    case 'dostop': connectFlow(); return;
+    case 'cancelfind': setState(S.searchFrom==='on' ? 'connected' : 'off'); return;
+    case 'trynext': setState('connecting'); timer = setTimeout(()=>setState('switched'), 1800); return;
+    case 'howto': S.howto = !S.howto; break;
+    case 'retry': S.phase='download'; setState('first'); return;
+    case 'mode': S.mode = t.dataset.v; S.msg=null; break;
+    case 'listopen': S.listOpen = !S.listOpen; S.msg=null; break;
+    case 'ladd': listAdd(t.parentElement.querySelector('.field').value); return;
+    case 'lremove': S.lists[S.mode] = S.lists[S.mode].filter(x=>x.d!==t.dataset.d); S.msg=null; break;
+    case 'dd': S.dd = !S.dd; break;
+    case 'pick': { const i=+t.dataset.i, prev=S.pinned, f=failsOf(i);
+      if(prev===null) S.fbBefore = S.fallback;
+      S.pinned = i; S.fallback = false; S.dd = false;
+      S.pickNote = f.length ? {i, prev, fails:f} : null; break; }
+    case 'keep': S.pickNote = null; break;
+    case 'applyscale': {
+      document.querySelectorAll('[data-live]').forEach(w=>w.classList.add('fading'));
+      setTimeout(()=>{ S.appScale = S.scalePending; S.scalePending = null; S.fading = true; render(); S.fading = false;
+        requestAnimationFrame(()=>requestAnimationFrame(()=>document.querySelectorAll('[data-live]').forEach(w=>w.classList.remove('fading')))); }, 100);
+      return; }
+    case 'recheck': S.rechecking = true; render(); timer = setTimeout(()=>{ S.rechecking=false; S.rechecked=true; render(); }, 1500); return;
+    case 'undo': { const prev = S.pickNote.prev; S.pinned = prev; if(prev===null) S.fallback = S.fbBefore; S.pickNote = null; break; }
+    case 'unpin': S.pinned = null; S.fallback = S.fbBefore; S.pickNote = null; break;
+    case 'tplus': S.adding = true; S.addMsg=null; break;
+    case 'tcancel': S.adding = false; S.addMsg=null; break;
+    case 'tadd': testAdd(t.parentElement.querySelector('.field').value); return;
+    case 'tremove': testRemove(t.dataset.d); return;
+    case 'restore': S.tests = DEF_TESTS.map(x=>({...x})); if(S.state==='notests') S.state='connected'; break;
+    case 'fallback': S.fallback = !S.fallback; if(!S.fallback && S.state==='failing') S.state='troubleoff'; else if(S.fallback && S.state==='troubleoff') S.state='failing'; break;
+    case 'startwin': S.startWin = !S.startWin; break;
+    case 'about': S.about = !S.about; break;
+  }
+  render();
+});
+stage.addEventListener('change', e=>{ if(e.target.dataset.field==='every') S.every = e.target.value;
+  if(e.target.dataset.field==='scale'){ const v = +e.target.value; S.scalePending = v===S.appScale ? null : v; render(); } });
+stage.addEventListener('keydown', e=>{
+  if(e.key==='Enter' && e.target.dataset.field==='list') listAdd(e.target.value);
+  if(e.key==='Enter' && e.target.dataset.field==='test') testAdd(e.target.value);
+  if(e.key==='Escape' && e.target.dataset.field==='test'){ S.adding=false; S.addMsg=null; render(); }
+  if(e.key==='Escape' && S.dd){ S.dd=false; render(); }
+  if((e.key==='Enter' || e.key===' ') && e.target.matches('[role=button][data-act]')){ e.preventDefault(); e.target.click(); }
+});
+
+render();
+</script>
+</body>
+</html>
