@@ -1,0 +1,33 @@
+# Format, test, lint and a size-checked release build on every push and pull request (A22).
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      # The toolchain, clippy and rustfmt pinned in rust-toolchain.toml.
+      - run: rustup toolchain install
+      - name: Format
+        run: cargo fmt --all --check
+      - name: Test
+        run: cargo test --workspace --locked
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Release build
+        run: cargo build --release --locked
+      - name: Exe size (D1, at most 12 MB)
+        shell: pwsh
+        run: |
+          $size = (Get-Item target/release/raasta.exe).Length
+          "raasta.exe: {0:N1} MB" -f ($size / 1MB)
+          if ($size -gt 12MB) { throw "raasta.exe is over 12 MB" }

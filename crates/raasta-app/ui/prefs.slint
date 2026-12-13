@@ -1,0 +1,1047 @@
+// Preferences (UI-SPEC "Preferences"): its own resizable window with the Method, Sites and General cards. One column
+// below 900 px, two from 900 px (Method left; Sites and General right). The site list starts collapsed (A17).
+import { Palette, Button, ScrollView, Switch } from "std-widgets.slint";
+import { Theme, Icons, Icon, Logo } from "theme.slint";
+import { Using, Tile, MethodRow, SiteRow, Choice, Dialog } from "types.slint";
+import { CardFrame, RowDivider, SectionHeader, Link, IconButton, Bars, DashedBorder, Picker, Segmented, DialogOverlay, FocusRing, Field } from "controls.slint";
+
+// Everything Preferences shows and every action it can take. Rust fills it (src/view.rs) and listens.
+export global PrefsData {
+    in property <Using> using;
+    in property <string> pick-note;         // "This method doesn't open X."; "" hides the Keep / Undo note
+    in property <[Tile]> tiles;
+    in-out property <bool> adding;          // the + Add tile is an input
+    in property <string> add-note;
+    in property <bool> can-find;
+    in property <bool> can-choose;
+    in property <[MethodRow]> methods;
+    in property <bool> fallback;
+    in property <bool> pinned;
+    in property <int> mode;                 // 0 All sites except these, 1 Only these sites
+    in property <[SiteRow]> sites;
+    in property <string> sites-note;
+    in property <int> sites-note-tone;
+    in-out property <bool> list-open;
+    in-out property <string> site-entry;    // the Sites input; Rust clears it after a successful Add
+    in property <bool> start-with-windows;
+    in property <int> check-index;          // into 1, 5, 15, 30 minutes
+    in property <[Choice]> scales;
+    in property <int> scale-index;
+    in property <bool> scale-pending;       // a new size was picked: Apply shows
+    in property <string> version-line;
+    in-out property <bool> about-open;
+    in-out property <Dialog> dialog;
+    in-out property <length> window-height;
+
+    callback find-best();
+    callback pick-method(int);              // index into methods
+    callback unpin();
+    callback keep();
+    callback undo();
+    callback add-test-site(string);
+    callback remove-test-site(string);
+    callback restore-test-sites();
+    callback set-fallback(bool);
+    callback set-mode(int);
+    callback add-site(string);
+    callback remove-site(string);
+    callback set-start-with-windows(bool);
+    callback set-check(int);
+    callback pick-scale(int);
+    callback apply-scale();
+    callback open-config-folder();
+    callback dialog-result(string, bool);
+}
+
+component SyncSwitch inherits Switch {
+    in property <bool> on;
+    init => { self.checked = root.on; }
+    changed on => { self.checked = root.on; }
+}
+
+component Mark inherits Rectangle {
+    in property <string> kind;
+    in property <int> tone;
+    width: 8px;
+    height: 14px;
+    if root.kind == "blocked": Icon {
+        x: -3px;
+        commands: Icons.x;
+        size: 14px;
+        weight: 2;
+        stroke: Theme.error-fg;
+    }
+    if root.kind != "blocked": Rectangle {
+        width: 8px;
+        height: 8px;
+        border-radius: 4px;
+        background: root.kind == "dot" ? Theme.tone(root.tone) : transparent;
+        border-width: root.kind == "idle" ? 1px : root.kind == "dot" ? 0px : 1.5px;
+        border-color: root.kind == "checking" ? Theme.accent : root.kind == "idle" ? Theme.text-disabled : Theme.text-secondary;
+    }
+}
+
+component TileView inherits Rectangle {
+    in property <Tile> tile;
+    border-radius: Theme.radius;
+    border-width: 1px;
+    border-color: Theme.control-stroke;
+    background: Theme.card-bg-secondary;
+    min-height: 56px;
+    accessible-role: groupbox;
+    accessible-label: root.tile.name;
+    accessible-description: root.tile.text + (root.second ? " · " : "") + (root.tile.link ? "Find the best method" : root.tile.ms);
+    property <bool> second: root.tile.ms != "" || root.tile.link;
+    property <bool> stack: root.second
+        && m-text.preferred-width + m-dot.preferred-width + m-second.preferred-width + 8px > root.width - 33px;
+    VerticalLayout {
+        padding-left: 10px;
+        padding-right: 4px;
+        padding-top: 8px;
+        padding-bottom: 8px;
+        alignment: center;
+        HorizontalLayout {
+            spacing: 7px;
+            padding-right: 24px;
+            VerticalLayout {
+                alignment: center;
+                Mark { kind: root.tile.mark; tone: root.tile.mark-tone; }
+            }
+            Text {
+                text: root.tile.name;
+                font-size: 14px;
+                font-weight: 600;
+                color: Theme.text;
+                overflow: elide;
+                horizontal-stretch: 1;
+            }
+        }
+        // The result sits on one line when it fits; otherwise the second part (time or link)
+        // drops to its own line, so the status word is never cut. The wrapper's fixed width
+        // hints keep the tile's width independent of that choice (no binding loop).
+        Rectangle {
+            min-width: 0px;
+            preferred-width: 0px;
+            horizontal-stretch: 1;
+            height: root.stack ? 2 * m-text.preferred-height : m-text.preferred-height;
+            if !root.stack: HorizontalLayout {
+                padding-left: 15px;
+                padding-right: 4px;
+                alignment: start;
+                spacing: 4px;
+                Text {
+                    text: root.tile.text;
+                    font-size: Theme.t12;
+                    color: Theme.tone(root.tile.text-tone);
+                }
+                if root.second: Text {
+                    text: "·";
+                    font-size: Theme.t12;
+                    color: Theme.tone(root.tile.text-tone);
+                }
+                if root.tile.ms != "": Text {
+                    text: root.tile.ms;
+                    font-size: Theme.t12;
+                    color: Theme.tone(root.tile.ms-tone);
+                }
+                if root.tile.link: Link {
+                    text: "Find the best method";
+                    font-size: Theme.t12;
+                    ink: Theme.error-fg;
+                    clicked => { PrefsData.find-best(); }
+                }
+            }
+            if root.stack: VerticalLayout {
+                padding-left: 15px;
+                padding-right: 4px;
+                Text {
+                    text: root.tile.text;
+                    font-size: Theme.t12;
+                    color: Theme.tone(root.tile.text-tone);
+                    overflow: elide;
+                }
+                if root.tile.ms != "": Text {
+                    text: root.tile.ms;
+                    font-size: Theme.t12;
+                    color: Theme.tone(root.tile.ms-tone);
+                }
+                if root.tile.link: HorizontalLayout {
+                    alignment: start;
+                    Link {
+                        text: "Find the best method";
+                        font-size: Theme.t12;
+                        ink: Theme.error-fg;
+                        clicked => { PrefsData.find-best(); }
+                    }
+                }
+            }
+        }
+    }
+    // Measured outside the layout (never shown) to decide between one line and two.
+    m-text := Text {
+        visible: false;
+        text: root.tile.text;
+        font-size: Theme.t12;
+    }
+    m-second := Text {
+        visible: false;
+        text: root.tile.link ? "Find the best method" : root.tile.ms;
+        font-size: Theme.t12;
+    }
+    m-dot := Text {
+        visible: false;
+        text: "·";
+        font-size: Theme.t12;
+    }
+    IconButton {
+        x: parent.width - 28px;
+        y: 4px;
+        width: 24px;
+        height: 24px;
+        icon: Icons.x;
+        icon-size: 14px;
+        label: "Remove " + root.tile.domain;
+        clicked => { PrefsData.remove-test-site(root.tile.domain); }
+    }
+}
+
+component AddTile inherits Rectangle {
+    min-height: 56px;
+    border-radius: Theme.radius;
+    background: ta.has-hover ? Theme.subtle-hover : transparent;
+    accessible-role: button;
+    accessible-label: "Add a test site";
+    accessible-action-default => { PrefsData.adding = true; }
+    DashedBorder { }
+    HorizontalLayout {
+        alignment: center;
+        spacing: 6px;
+        VerticalLayout {
+            alignment: center;
+            Icon {
+                commands: Icons.plus;
+                size: 16px;
+                stroke: ta.has-hover ? Theme.text : Theme.text-secondary;
+            }
+        }
+        Text {
+            text: "Add";
+            font-size: 13px;
+            color: ta.has-hover ? Theme.text : Theme.text-secondary;
+            vertical-alignment: center;
+        }
+    }
+    ta := TouchArea { clicked => { PrefsData.adding = true; } }
+}
+
+// The method list behind Choose ▾: every method in rank order, in two groups. Opens upward when there's more room.
+component Choose inherits Rectangle {
+    in property <length> menu-width;
+    in property <bool> enabled;
+    property <length> below: PrefsData.window-height - self.absolute-position.y - self.height - 12px;
+    property <length> above: self.absolute-position.y - 12px;
+    property <bool> up: root.below < 240px && root.above > root.below;
+    property <length> menu-height: min(320px, max(160px, root.up ? root.above : root.below), PrefsData.methods.length * 46px + 70px);
+    width: face.preferred-width;
+    height: 32px;
+    border-radius: 4px;
+    border-width: 1px;
+    border-color: Theme.control-stroke;
+    background: root.enabled && ta.has-hover ? Theme.card-bg-secondary : Theme.card-bg;
+    accessible-role: button;
+    accessible-label: "Choose";
+    accessible-enabled: root.enabled;
+    accessible-expandable: true;
+    accessible-action-default => { if root.enabled { popup.show(); } }
+    ta := TouchArea {
+        enabled: root.enabled;
+        clicked => { popup.show(); }
+    }
+    face := HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 10px;
+        spacing: 8px;
+        Text {
+            text: "Choose";
+            font-size: 14px;
+            color: root.enabled ? Theme.text : Theme.text-disabled;
+            vertical-alignment: center;
+        }
+        VerticalLayout {
+            alignment: center;
+            Icon {
+                commands: Icons.chev-down;
+                size: 16px;
+                stroke: root.enabled ? Theme.text : Theme.text-disabled;
+            }
+        }
+    }
+    popup := PopupWindow {
+        x: 0px;
+        y: root.up ? -root.menu-height - 4px : root.height + 4px;
+        width: root.menu-width;
+        height: root.menu-height;
+        close-policy: close-on-click-outside;
+        Rectangle {
+            background: Theme.menu-bg;
+            border-radius: 8px;
+            border-width: 1px;
+            border-color: Theme.frame-stroke;
+            clip: true;
+            ScrollView {
+                rows := VerticalLayout {
+                    padding: 4px;
+                    for m[i] in PrefsData.methods: VerticalLayout {
+                        if m.heading != "": Text {
+                            text: m.heading;
+                            font-size: Theme.t12;
+                            font-weight: 600;
+                            color: Theme.text-secondary;
+                            x: 10px;
+                            height: self.preferred-height + 12px;
+                            vertical-alignment: bottom;
+                        }
+                        Rectangle {
+                            border-radius: 4px;
+                            background: ra.has-hover ? Theme.subtle-hover : transparent;
+                            accessible-role: list-item;
+                            accessible-label: m.name;
+                            accessible-description: m.detail;
+                            accessible-item-selected: m.pinned;
+                            accessible-action-default => { popup.close(); PrefsData.pick-method(i); }
+                            ra := TouchArea { clicked => { popup.close(); PrefsData.pick-method(i); } }
+                            if m.selected: Rectangle {
+                                x: 0px;
+                                width: 3px;
+                                height: parent.height - 20px;
+                                border-radius: 1.5px;
+                                background: Theme.accent;
+                            }
+                            HorizontalLayout {
+                                padding-left: 10px;
+                                padding-right: 10px;
+                                padding-top: 6px;
+                                padding-bottom: 6px;
+                                spacing: 10px;
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    Text {
+                                        text: m.name;
+                                        font-size: 13px;
+                                        color: Theme.text;
+                                        overflow: elide;
+                                    }
+                                    Text {
+                                        text: m.detail;
+                                        font-size: Theme.t12;
+                                        color: Theme.tone(m.tone);
+                                        overflow: elide;
+                                    }
+                                }
+                                VerticalLayout {
+                                    alignment: center;
+                                    Bars { bars: m.bars; tone: m.tone; }
+                                }
+                                Rectangle {
+                                    width: 16px;
+                                    if m.pinned: Icon {
+                                        commands: Icons.tick;
+                                        size: 16px;
+                                        stroke: Theme.accent;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+component MethodCard inherits VerticalLayout {
+    SectionHeader { text: "Method"; }
+    card := CardFrame {
+        VerticalLayout {
+            VerticalLayout {
+                padding: 14px;
+                padding-left: 16px;
+                padding-right: 16px;
+                spacing: 10px;
+                HorizontalLayout {
+                    spacing: 12px;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        Text {
+                            text: PrefsData.using.label;
+                            font-size: Theme.t12;
+                            color: Theme.text-secondary;
+                        }
+                        Text {
+                            text: PrefsData.using.name;
+                            font-size: 16px;
+                            font-weight: 600;
+                            color: Theme.text;
+                            wrap: word-wrap;
+                        }
+                        if PrefsData.using.pinned: HorizontalLayout {
+                            padding-top: 4px;
+                            spacing: 6px;
+                            alignment: start;
+                            Rectangle {
+                                width: pinned-text.preferred-width + 12px;
+                                height: 18px;
+                                border-radius: 4px;
+                                border-width: 1px;
+                                border-color: Theme.accent;
+                                pinned-text := Text {
+                                    text: "Pinned";
+                                    font-size: Theme.t12;
+                                    color: Theme.text;
+                                }
+                            }
+                            Link {
+                                text: "Unpin";
+                                font-size: Theme.t12;
+                                clicked => { PrefsData.unpin(); }
+                            }
+                        }
+                    }
+                    VerticalLayout {
+                        padding-top: 16px;
+                        alignment: start;
+                        HorizontalLayout {
+                            spacing: 6px;
+                            Bars { bars: PrefsData.using.bars; tone: PrefsData.using.tone; }
+                            Text {
+                                text: PrefsData.using.words;
+                                font-size: 13px;
+                                color: PrefsData.using.tone == 0 || PrefsData.using.tone == 4 ? Theme.text : Theme.tone(PrefsData.using.tone);
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                }
+                if PrefsData.pick-note != "": Rectangle {
+                    border-radius: Theme.radius;
+                    background: Theme.warning-bg;
+                    HorizontalLayout {
+                        padding-left: 12px;
+                        padding-right: 12px;
+                        padding-top: 8px;
+                        padding-bottom: 8px;
+                        spacing: 8px;
+                        Text {
+                            text: PrefsData.pick-note;
+                            font-size: Theme.t13;
+                            color: Theme.text;
+                            wrap: word-wrap;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                        }
+                        Button { text: "Keep"; clicked => { PrefsData.keep(); } }
+                        Button { text: "Undo"; clicked => { PrefsData.undo(); } }
+                    }
+                }
+            }
+            RowDivider { }
+            tiles-box := VerticalLayout {
+                padding: 14px;
+                padding-left: 16px;
+                padding-right: 16px;
+                spacing: 8px;
+                property <int> n: PrefsData.tiles.length;
+                property <int> slots: self.n + (PrefsData.adding ? 0 : 1);
+                Text {
+                    text: "Test sites";
+                    font-size: 14px;
+                    font-weight: 600;
+                    color: Theme.text;
+                }
+                if tiles-box.n == 0: VerticalLayout {
+                    spacing: 8px;
+                    padding-bottom: 2px;
+                    alignment: start;
+                    Text {
+                        text: "Add a test site so Raasta can check it's working.";
+                        font-size: Theme.t13;
+                        color: Theme.text;
+                        wrap: word-wrap;
+                    }
+                    HorizontalLayout {
+                        alignment: start;
+                        Button { text: "Restore default sites"; clicked => { PrefsData.restore-test-sites(); } }
+                    }
+                }
+                for r in Math.ceil(tiles-box.slots / 2): HorizontalLayout {
+                    spacing: 8px;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        min-width: 0px;
+                        preferred-width: 0px;
+                        if r * 2 < tiles-box.n: TileView { tile: PrefsData.tiles[r * 2]; }
+                        if r * 2 == tiles-box.n && !PrefsData.adding: AddTile { }
+                    }
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        min-width: 0px;
+                        preferred-width: 0px;
+                        if r * 2 + 1 < tiles-box.n: TileView { tile: PrefsData.tiles[r * 2 + 1]; }
+                        if r * 2 + 1 == tiles-box.n && !PrefsData.adding: AddTile { }
+                    }
+                }
+                if PrefsData.adding: Rectangle {
+                    border-radius: Theme.radius;
+                    border-width: 1px;
+                    border-color: Theme.control-stroke;
+                    background: Theme.card-bg;
+                    VerticalLayout {
+                        padding: 8px;
+                        spacing: 6px;
+                        HorizontalLayout {
+                            spacing: 6px;
+                            site := Field {
+                                placeholder: "A site, like www.reddit.com";
+                                label: "Add a test site";
+                                init => { self.focus-field(); }
+                                accepted(t) => { PrefsData.add-test-site(t); }
+                                escape => { PrefsData.adding = false; }
+                            }
+                            Button { text: "Add"; clicked => { PrefsData.add-test-site(site.text); } }
+                            IconButton {
+                                icon: Icons.x;
+                                label: "Cancel";
+                                clicked => { PrefsData.adding = false; }
+                            }
+                        }
+                        if PrefsData.add-note != "": Text {
+                            text: PrefsData.add-note;
+                            font-size: Theme.t12;
+                            color: Theme.text-secondary;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+            }
+            RowDivider { }
+            VerticalLayout {
+                padding: 14px;
+                padding-left: 16px;
+                padding-right: 16px;
+                spacing: 8px;
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+                    Button {
+                        text: "Find the best method";
+                        primary: true;
+                        enabled: PrefsData.can-find;
+                        clicked => { PrefsData.find-best(); }
+                    }
+                    Choose {
+                        enabled: PrefsData.can-choose;
+                        menu-width: min(360px, card.width - 32px);
+                    }
+                }
+                Text {
+                    text: "Finds the method that opens all your test sites, then picks the fastest.";
+                    font-size: Theme.t12;
+                    color: Theme.text-secondary;
+                    wrap: word-wrap;
+                }
+            }
+            RowDivider { }
+            HorizontalLayout {
+                padding-left: 16px;
+                padding-right: 16px;
+                padding-top: 12px;
+                padding-bottom: 12px;
+                spacing: 14px;
+                min-height: 56px;
+                VerticalLayout {
+                    alignment: center;
+                    Icon { commands: Icons.fallback; }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 1;
+                    Text {
+                        text: "Switch automatically if it stops working";
+                        font-size: 14px;
+                        color: Theme.text;
+                        wrap: word-wrap;
+                    }
+                    if PrefsData.pinned: Text {
+                        text: "Off while a method is pinned";
+                        font-size: Theme.t12;
+                        color: Theme.text-secondary;
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    SyncSwitch {
+                        on: PrefsData.fallback;
+                        enabled: !PrefsData.pinned;
+                        accessible-label: "Switch automatically if it stops working";
+                        toggled => { PrefsData.set-fallback(self.checked); }
+                    }
+                }
+            }
+        }
+    }
+}
+
+component SitesCard inherits VerticalLayout {
+    property <bool> except: PrefsData.mode == 0;
+    property <int> count: PrefsData.sites.length;
+    SectionHeader { text: "Sites"; }
+    CardFrame {
+        VerticalLayout {
+            VerticalLayout {
+                padding: 14px;
+                padding-left: 16px;
+                padding-right: 16px;
+                spacing: 4px;
+                Segmented {
+                    items: ["All sites except these", "Only these sites"];
+                    current: PrefsData.mode;
+                    label: "Where Raasta works";
+                    picked(i) => { PrefsData.set-mode(i); }
+                }
+                Rectangle { height: 6px; }
+                Text {
+                    text: except ? "Raasta works on every site. Add a site here if it breaks with Raasta on."
+                        : "Raasta opens only the sites in your list. Everything else is untouched.";
+                    font-size: Theme.t13;
+                    color: Theme.text-secondary;
+                    wrap: word-wrap;
+                }
+                Text {
+                    text: "Each mode keeps its own list.";
+                    font-size: Theme.t13;
+                    color: Theme.text-secondary;
+                    wrap: word-wrap;
+                }
+            }
+            RowDivider { }
+            Rectangle {
+                min-height: 56px;
+                background: head.has-hover ? Theme.subtle-hover : transparent;
+                accessible-role: button;
+                accessible-label: (except ? "Leave these alone" : "Your sites") + " (" + count + ")";
+                accessible-expandable: true;
+                accessible-expanded: PrefsData.list-open;
+                accessible-action-default => { PrefsData.list-open = !PrefsData.list-open; }
+                head := TouchArea { clicked => { PrefsData.list-open = !PrefsData.list-open; } }
+                HorizontalLayout {
+                    padding-left: 16px;
+                    padding-right: 16px;
+                    spacing: 14px;
+                    VerticalLayout {
+                        alignment: center;
+                        Icon { commands: Icons.globe; }
+                    }
+                    HorizontalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 4px;
+                        alignment: start;
+                        Text {
+                            text: except ? "Leave these alone" : "Your sites";
+                            font-size: 14px;
+                            color: Theme.text;
+                            vertical-alignment: center;
+                        }
+                        Text {
+                            text: "(" + count + ")";
+                            font-size: 14px;
+                            color: Theme.text-secondary;
+                            vertical-alignment: center;
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        Icon {
+                            commands: PrefsData.list-open ? Icons.chev-up : Icons.chev-down;
+                            size: 16px;
+                            stroke: Theme.text-secondary;
+                        }
+                    }
+                }
+            }
+            if PrefsData.list-open: VerticalLayout {
+                for s in PrefsData.sites: VerticalLayout {
+                    RowDivider { }
+                    HorizontalLayout {
+                        padding-left: 16px;
+                        padding-right: 8px;
+                        padding-top: 8px;
+                        padding-bottom: 8px;
+                        spacing: 12px;
+                        min-height: 48px;
+                        VerticalLayout {
+                            alignment: center;
+                            Icon {
+                                commands: Icons.globe;
+                                size: 16px;
+                                stroke: Theme.text-secondary;
+                            }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            horizontal-stretch: 1;
+                            Text {
+                                text: s.domain;
+                                font-size: 14px;
+                                color: Theme.text;
+                                overflow: elide;
+                            }
+                            if s.note != "": Text {
+                                text: s.note;
+                                font-size: Theme.t12;
+                                color: s.note-tone == 0 ? Theme.text-secondary : Theme.tone(s.note-tone);
+                                wrap: word-wrap;
+                            }
+                        }
+                        if !s.auto: VerticalLayout {
+                            alignment: center;
+                            IconButton {
+                                icon: Icons.x;
+                                label: "Remove " + s.domain;
+                                clicked => { PrefsData.remove-site(s.domain); }
+                            }
+                        }
+                        if s.auto: Rectangle { width: 32px; }
+                    }
+                }
+                if count == 0: VerticalLayout {
+                    RowDivider { }
+                    HorizontalLayout {
+                        padding: 12px;
+                        padding-left: 16px;
+                        padding-right: 16px;
+                        Text {
+                            text: except ? "Nothing here. Raasta works on every site." : "No sites yet. Add one that's blocked for you.";
+                            font-size: Theme.t13;
+                            color: Theme.text-secondary;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+                RowDivider { }
+                // Inset by the card's 1 px border so the border stays visible around the row.
+                HorizontalLayout {
+                    padding-left: 1px;
+                    padding-right: 1px;
+                    padding-bottom: 1px;
+                    Rectangle {
+                        // card-bg like the list rows, inside the card's border, so the input row
+                        // reads as part of the card in dark too.
+                        background: Theme.card-bg;
+                        border-bottom-left-radius: Theme.radius - 1px;
+                        border-bottom-right-radius: Theme.radius - 1px;
+                        VerticalLayout {
+                            padding-left: 15px;
+                            padding-right: 16px;
+                            padding-top: 12px;
+                            padding-bottom: 12px;
+                            spacing: 8px;
+                            HorizontalLayout {
+                                spacing: 8px;
+                                entry := Field {
+                                    placeholder: except ? "A site that breaks with Raasta on" : "Add a site, like www.example.com";
+                                    label: "Add a site";
+                                    text <=> PrefsData.site-entry;
+                                    accepted(t) => { PrefsData.add-site(t); }
+                                }
+                                Button { text: "Add"; clicked => { PrefsData.add-site(entry.text); } }
+                            }
+                            if PrefsData.sites-note != "": Text {
+                                text: PrefsData.sites-note;
+                                font-size: Theme.t12;
+                                color: PrefsData.sites-note-tone == 0 ? Theme.text-secondary : Theme.tone(PrefsData.sites-note-tone);
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// A General row: icon, title and description on the left, the control on the right.
+component Row inherits Rectangle {
+    in property <string> icon;
+    in property <string> title;
+    in property <string> description;
+    in property <bool> clickable;
+    callback clicked;
+    min-height: 56px;
+    background: root.clickable && ta.has-hover ? Theme.subtle-hover : transparent;
+    ta := TouchArea {
+        enabled: root.clickable;
+        clicked => { root.clicked(); }
+    }
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        padding-top: 12px;
+        padding-bottom: 12px;
+        spacing: 14px;
+        VerticalLayout {
+            alignment: center;
+            if root.icon != "": Icon { commands: root.icon; }
+            if root.icon == "": Logo { width: 20px; height: 20px; }
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            Text {
+                text: root.title;
+                font-size: 14px;
+                color: Theme.text;
+                wrap: word-wrap;
+            }
+            if root.description != "": Text {
+                text: root.description;
+                font-size: Theme.t12;
+                color: Theme.text-secondary;
+                wrap: word-wrap;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 0;
+            HorizontalLayout {
+                spacing: 8px;
+                @children
+            }
+        }
+    }
+}
+
+component GeneralCard inherits VerticalLayout {
+    in property <bool> narrow;
+    SectionHeader { text: "General"; }
+    CardFrame {
+        VerticalLayout {
+            Row {
+                icon: Icons.start;
+                title: "Start with Windows";
+                SyncSwitch {
+                    on: PrefsData.start-with-windows;
+                    accessible-label: "Start with Windows";
+                    toggled => { PrefsData.set-start-with-windows(self.checked); }
+                }
+            }
+            RowDivider { }
+            Row {
+                icon: Icons.clock;
+                title: "Check every";
+                Picker {
+                    room-below: PrefsData.window-height - self.absolute-position.y - self.height;
+                    choices: [{ text: "1 minute", enabled: true }, { text: "5 minutes", enabled: true },
+                        { text: "15 minutes", enabled: true }, { text: "30 minutes", enabled: true }];
+                    current: PrefsData.check-index;
+                    label: "Check every";
+                    picked(i) => { PrefsData.set-check(i); }
+                }
+            }
+            RowDivider { }
+            // Size of Raasta: the picker goes under the text in a narrow window.
+            HorizontalLayout {
+                padding-left: 16px;
+                padding-right: 16px;
+                padding-top: 12px;
+                padding-bottom: 12px;
+                spacing: 14px;
+                VerticalLayout {
+                    alignment: start;
+                    padding-top: 2px;
+                    Icon { commands: Icons.zoom; }
+                }
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 8px;
+                    HorizontalLayout {
+                        spacing: 14px;
+                        VerticalLayout {
+                            alignment: center;
+                            horizontal-stretch: 1;
+                            Text {
+                                text: "Size of Raasta";
+                                font-size: 14px;
+                                color: Theme.text;
+                            }
+                            Text {
+                                text: "Makes the text and windows bigger or smaller.";
+                                font-size: Theme.t12;
+                                color: Theme.text-secondary;
+                                wrap: word-wrap;
+                            }
+                            if PrefsData.scale-pending: Text {
+                                text: "Raasta's windows will reopen at the new size. The connection stays on.";
+                                font-size: Theme.t12;
+                                color: Theme.text;
+                                wrap: word-wrap;
+                            }
+                        }
+                        if !root.narrow: HorizontalLayout {
+                            spacing: 8px;
+                            alignment: end;
+                            VerticalLayout {
+                                alignment: center;
+                                Picker {
+                                    room-below: PrefsData.window-height - self.absolute-position.y - self.height;
+                                    choices: PrefsData.scales;
+                                    current: PrefsData.scale-index;
+                                    label: "Size of Raasta";
+                                    picked(i) => { PrefsData.pick-scale(i); }
+                                }
+                            }
+                            if PrefsData.scale-pending: VerticalLayout {
+                                alignment: center;
+                                Button { text: "Apply"; primary: true; clicked => { PrefsData.apply-scale(); } }
+                            }
+                        }
+                    }
+                    if root.narrow: HorizontalLayout {
+                        spacing: 8px;
+                        alignment: start;
+                        Picker {
+                            room-below: PrefsData.window-height - self.absolute-position.y - self.height;
+                            choices: PrefsData.scales;
+                            current: PrefsData.scale-index;
+                            label: "Size of Raasta";
+                            picked(i) => { PrefsData.pick-scale(i); }
+                        }
+                        if PrefsData.scale-pending: Button { text: "Apply"; primary: true; clicked => { PrefsData.apply-scale(); } }
+                    }
+                }
+            }
+            RowDivider { }
+            Row {
+                icon: Icons.folder;
+                title: "Open config folder";
+                clickable: true;
+                clicked => { PrefsData.open-config-folder(); }
+                Icon { commands: Icons.chev-right; size: 16px; stroke: Theme.text-secondary; }
+            }
+            RowDivider { }
+            Row {
+                title: "About Raasta";
+                description: PrefsData.version-line;
+                clickable: true;
+                clicked => { PrefsData.about-open = !PrefsData.about-open; }
+                accessible-role: button;
+                accessible-label: "About Raasta";
+                accessible-expandable: true;
+                accessible-expanded: PrefsData.about-open;
+                accessible-action-default => { PrefsData.about-open = !PrefsData.about-open; }
+                Icon {
+                    commands: PrefsData.about-open ? Icons.chev-up : Icons.chev-down;
+                    size: 16px;
+                    stroke: Theme.text-secondary;
+                }
+            }
+            if PrefsData.about-open: VerticalLayout {
+                padding-left: 50px;
+                padding-right: 16px;
+                padding-bottom: 8px;
+                for c in [
+                    { t: "zapret2 v1.0.8", d: "by bol-van · MIT · the bypass engine" },
+                    { t: "WinDivert 2.2.2", d: "LGPL · the network driver the engine uses" },
+                    { t: "zapret2-gui", d: "by mqclass · MIT · the method lists" },
+                    { t: "kinlay0", d: "MIT · methods for zapret2" },
+                    { t: "Sluis", d: "GPL-3.0 · the site checks and ranking" },
+                    { t: "thinkvision-control", d: "GPL-2.0 · the app shell" },
+                ]: VerticalLayout {
+                    padding-top: 6px;
+                    padding-bottom: 6px;
+                    Text {
+                        text: c.t;
+                        font-size: 14px;
+                        color: Theme.text;
+                    }
+                    Text {
+                        text: c.d;
+                        font-size: Theme.t12;
+                        color: Theme.text-secondary;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component PrefsWindow inherits Window {
+    in property <int> forced-scheme: 0;
+    in property <float> scale: 1;
+    property <bool> two: root.width >= 900px;
+    property <bool> narrow: root.width < 600px;
+
+    changed forced-scheme => {
+        if root.forced-scheme == 1 { Palette.color-scheme = ColorScheme.dark; }
+        else if root.forced-scheme == 2 { Palette.color-scheme = ColorScheme.light; }
+    }
+    init => {
+        Theme.scale = root.scale;
+        PrefsData.window-height = root.height;
+    }
+    changed scale => { Theme.scale = root.scale; }
+    changed height => { PrefsData.window-height = root.height; }
+
+    title: "Raasta Preferences";
+    icon: @image-url("logo-32.png");
+    min-width: 420px;
+    min-height: 400px;
+    max-width: 1000px;
+    max-height: 900px;
+    preferred-width: 480px;
+    preferred-height: 640px;
+    background: Theme.layer-bg;
+    default-font-family: "Segoe UI Variable Text";
+    default-font-size: 14px;
+
+    ScrollView {
+        VerticalLayout {
+            alignment: start;
+            padding-left: root.narrow ? 16px : 24px;
+            padding-right: root.narrow ? 16px : 24px;
+            padding-top: root.narrow ? 0px : 4px;
+            padding-bottom: root.narrow ? 24px : 28px;
+            if root.two: HorizontalLayout {
+                spacing: 32px;
+                VerticalLayout {
+                    alignment: start;
+                    horizontal-stretch: 1;
+                    min-width: 0px;
+                    preferred-width: 0px;
+                    MethodCard { }
+                }
+                VerticalLayout {
+                    alignment: start;
+                    horizontal-stretch: 1;
+                    min-width: 0px;
+                    preferred-width: 0px;
+                    SitesCard { }
+                    GeneralCard { narrow: false; }
+                }
+            }
+            if !root.two: VerticalLayout {
+                MethodCard { }
+                SitesCard { }
+                GeneralCard { narrow: root.narrow; }
+            }
+        }
+    }
+
+    if PrefsData.dialog.shown: DialogOverlay {
+        data: PrefsData.dialog;
+        result(ok) => {
+            PrefsData.dialog.shown = false;
+            PrefsData.dialog-result(PrefsData.dialog.action, ok);
+        }
+    }
+}

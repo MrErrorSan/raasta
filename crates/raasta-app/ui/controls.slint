@@ -1,0 +1,568 @@
+// Building blocks: cards, rows, the message slot, signal bars, links, a picker with disabled choices, the dialog.
+import { Button } from "std-widgets.slint";
+import { Theme, Icons, Icon } from "theme.slint";
+import { Kind, Message, Dialog, Choice } from "types.slint";
+
+// Keyboard focus ring, drawn over the focused element's bounds.
+export component FocusRing inherits Rectangle {
+    border-width: 2px;
+    border-color: Theme.focus-outer;
+    Rectangle {
+        x: parent.border-width;
+        y: parent.border-width;
+        width: parent.width - 2 * parent.border-width;
+        height: parent.height - 2 * parent.border-width;
+        border-width: 1px;
+        border-radius: max(0px, parent.border-radius - 2px);
+        border-color: Theme.focus-inner;
+    }
+}
+
+export component CardFrame inherits Rectangle {
+    background: Theme.card-bg;
+    border-radius: Theme.radius;
+    border-width: 1px;
+    border-color: Theme.card-stroke;
+}
+
+export component RowDivider inherits Rectangle {
+    height: 1px;
+    background: Theme.divider;
+}
+
+export component SectionHeader inherits VerticalLayout {
+    in property <string> text;
+    padding-top: 20px;
+    padding-bottom: 8px;
+    Text {
+        text: root.text;
+        font-size: 14px;
+        font-weight: 600;
+        color: Theme.text;
+    }
+}
+
+// Clickable text underlined in the accent (or in its own colour).
+export component Link inherits Rectangle {
+    in property <string> text;
+    in property <length> font-size: Theme.t13;
+    in property <color> ink: Theme.text;
+    in property <brush> underline: Theme.accent;
+    callback clicked;
+    forward-focus: fs;
+    width: label.preferred-width;
+    height: label.preferred-height + 3px;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { root.clicked(); }
+    label := Text {
+        y: 0px;
+        text: root.text;
+        font-size: root.font-size;
+        color: root.ink;
+        accessible-role: none;
+    }
+    Rectangle {
+        y: label.preferred-height + 1px;
+        height: 1px;
+        background: root.underline;
+    }
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    fs := FocusScope {
+        x: 0;
+        width: 0;
+        key-pressed(e) => {
+            if e.text == Key.Space || e.text == Key.Return { root.clicked(); return accept; }
+            reject
+        }
+    }
+    if fs.has-focus: FocusRing { border-radius: 2px; }
+}
+
+// A 32 px icon button. `label` says what it does.
+export component IconButton inherits Rectangle {
+    in property <string> icon;
+    in property <string> label;
+    in property <length> icon-size: 16px;
+    callback clicked;
+    forward-focus: fs;
+    width: 32px;
+    height: 32px;
+    border-radius: 4px;
+    background: ta.pressed ? Theme.subtle-pressed : ta.has-hover ? Theme.subtle-hover : transparent;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.clicked(); }
+    Icon {
+        commands: root.icon;
+        size: root.icon-size;
+        stroke: ta.has-hover ? Theme.text : Theme.text-secondary;
+    }
+    ta := TouchArea { clicked => { root.clicked(); } }
+    fs := FocusScope {
+        x: 0;
+        width: 0;
+        key-pressed(e) => {
+            if e.text == Key.Space || e.text == Key.Return { root.clicked(); return accept; }
+            reject
+        }
+    }
+    if fs.has-focus: FocusRing { border-radius: root.border-radius; }
+}
+
+// Signal bars: `bars` of 3 lit in the tone's colour (A19).
+export component Bars inherits Rectangle {
+    in property <int> bars;
+    in property <int> tone;
+    width: 18px;
+    height: 16px;
+    accessible-role: none;
+    for b[i] in [{ x: 3px, y: 11px, h: 3px }, { x: 8px, y: 7px, h: 7px }, { x: 13px, y: 3px, h: 11px }]: Rectangle {
+        x: b.x;
+        y: b.y;
+        width: 3px;
+        height: b.h;
+        border-radius: 1px;
+        background: i < root.bars ? Theme.tone(root.tone) : Theme.text-disabled;
+    }
+}
+
+// Slint borders are solid, so the + Add tile draws its dashed outline from short strokes.
+export component DashedBorder inherits Rectangle {
+    property <length> dash: 6px;
+    property <length> period: 10px;
+    property <int> across: Math.floor((root.width - 2 * Theme.radius) / root.period);
+    property <int> down: Math.floor((root.height - 2 * Theme.radius) / root.period);
+    for i in root.across: Rectangle {
+        x: Theme.radius + i * root.period;
+        y: 0px;
+        width: root.dash;
+        height: 1px;
+        background: Theme.control-stroke;
+    }
+    for i in root.across: Rectangle {
+        x: Theme.radius + i * root.period;
+        y: root.height - 1px;
+        width: root.dash;
+        height: 1px;
+        background: Theme.control-stroke;
+    }
+    for i in root.down: Rectangle {
+        x: 0px;
+        y: Theme.radius + i * root.period;
+        width: 1px;
+        height: root.dash;
+        background: Theme.control-stroke;
+    }
+    for i in root.down: Rectangle {
+        x: root.width - 1px;
+        y: Theme.radius + i * root.period;
+        width: 1px;
+        height: root.dash;
+        background: Theme.control-stroke;
+    }
+}
+
+// The message slot (WinUI InfoBar). Kind `none` shows its buttons alone.
+export component InfoBar inherits Rectangle {
+    in property <Message> data;
+    in property <bool> compact;
+    callback action(string);
+    property <bool> open;
+    property <color> mark: data.kind == Kind.error ? Theme.error-fg : data.kind == Kind.warning ? Theme.warning-fg : Theme.text;
+
+    border-radius: root.data.kind == Kind.none ? 0px : Theme.radius;
+    border-width: root.data.kind == Kind.none ? 0px : 1px;
+    border-color: Theme.card-stroke;
+    background: data.kind == Kind.error ? Theme.error-bg : data.kind == Kind.warning ? Theme.warning-bg
+              : data.kind == Kind.info ? Theme.info-bg : transparent;
+    accessible-role: groupbox;
+    accessible-label: root.data.title;
+    accessible-description: root.data.text;
+    accessible-live-region: root.data.kind == Kind.error ? AccessibleLiveness.assertive : AccessibleLiveness.polite;
+
+    // The `if` branches give a Rectangle no height of their own, so one layout holds them,
+    // and the band takes that layout's height at its real width (wrapped lines included).
+    min-height: body.min-height;
+    preferred-height: body.preferred-height;
+    body := VerticalLayout {
+        if root.data.kind == Kind.none: HorizontalLayout {
+            alignment: center;
+            spacing: 8px;
+            Button {
+                text: root.data.primary;
+                primary: true;
+                clicked => { root.action(root.data.primary-action); }
+            }
+        }
+        if root.data.kind != Kind.none: HorizontalLayout {
+            padding-left: 12px;
+            padding-right: 12px;
+            padding-top: root.compact ? 10px : 12px;
+            padding-bottom: root.compact ? 10px : 12px;
+            spacing: 10px;
+            VerticalLayout {
+                alignment: start;
+                padding-top: 1px;
+                Icon {
+                    commands: root.data.kind == Kind.error ? Icons.error : root.data.kind == Kind.warning ? Icons.warn : Icons.info;
+                    stroke: root.data.kind == Kind.info ? Theme.accent : root.mark;
+                }
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 2px;
+                Text {
+                    text: root.data.title;
+                    font-size: 14px;
+                    font-weight: 600;
+                    color: Theme.text;
+                    wrap: word-wrap;
+                    accessible-role: none;
+                }
+                if root.data.text != "": Text {
+                    text: root.data.text;
+                    font-size: Theme.t13;
+                    color: Theme.text;
+                    wrap: word-wrap;
+                    accessible-role: none;
+                }
+                if root.data.step > 0: VerticalLayout {
+                    padding-top: 4px;
+                    spacing: 2px;
+                    for s[i] in ["Download the engine", "Check the files", "Find the best method"]: HorizontalLayout {
+                        spacing: 8px;
+                        property <bool> done: i + 1 < root.data.step;
+                        property <bool> current: i + 1 == root.data.step;
+                        Rectangle {
+                            width: 16px;
+                            Icon {
+                                size: 16px;
+                                commands: done ? Icons.check : Icons.circle;
+                                stroke: done ? Theme.success-fg : current ? Theme.accent : Theme.text-disabled;
+                            }
+                            if current: Rectangle {
+                                width: 4.4px;
+                                height: 4.4px;
+                                border-radius: 2.2px;
+                                background: Theme.accent;
+                            }
+                        }
+                        Text {
+                            text: s;
+                            font-size: Theme.t13;
+                            font-weight: current ? 600 : 400;
+                            color: current ? Theme.text : Theme.text-secondary;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+                if root.data.primary != "" || root.data.secondary != "" || root.data.link != "": HorizontalLayout {
+                    padding-top: 10px;
+                    spacing: 8px;
+                    alignment: start;
+                    if root.data.primary != "": Button {
+                        text: root.data.primary;
+                        primary: true;
+                        enabled: root.data.primary-enabled;
+                        clicked => { root.action(root.data.primary-action); }
+                    }
+                    if root.data.secondary != "": Button {
+                        text: root.data.secondary;
+                        clicked => { root.action(root.data.secondary-action); }
+                    }
+                    if root.data.link != "": VerticalLayout {
+                        alignment: center;
+                        padding-left: 4px;
+                        Link {
+                            text: root.data.link;
+                            clicked => { root.open = !root.open; }
+                        }
+                    }
+                }
+                if root.open && root.data.more != "" && root.data.more-bold == "": Text {
+                    text: root.data.more;
+                    font-size: Theme.t12;
+                    color: Theme.text-secondary;
+                    wrap: word-wrap;
+                }
+                if root.open && root.data.more-bold != "": StyledText {
+                    text: @markdown("\{root.data.more}**\{root.data.more-bold}**\{root.data.more-after}");
+                    default-font-size: Theme.t12;
+                    default-color: Theme.text-secondary;
+                }
+            }
+        }
+    }
+}
+
+// A text field drawn like the mock's `.field`: one field, no built-in clear button
+// (std LineEdit adds its own ×, which doubled the add tile's Cancel ×).
+export component Field inherits Rectangle {
+    in property <string> placeholder;
+    in property <string> label;
+    in-out property <string> text <=> ti.text;
+    callback accepted(string);
+    callback escape();
+    forward-focus: ti;
+    height: 32px;
+    min-width: 120px;
+    horizontal-stretch: 1;
+    border-radius: 4px;
+    border-width: 1px;
+    border-color: Theme.control-stroke;
+    background: Theme.card-bg;
+    accessible-role: none;
+    public function focus-field() {
+        ti.focus();
+    }
+    TouchArea {
+        mouse-cursor: MouseCursor.text;
+        clicked => { ti.focus(); }
+    }
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        ti := TextInput {
+            font-size: 14px;
+            color: Theme.text;
+            vertical-alignment: center;
+            single-line: true;
+            selection-background-color: Theme.accent;
+            selection-foreground-color: Theme.on-accent;
+            accessible-role: text-input;
+            accessible-label: root.label;
+            accessible-placeholder-text: root.placeholder;
+            accepted => { root.accepted(self.text); }
+            key-pressed(e) => {
+                if e.text == Key.Escape { root.escape(); return accept; }
+                reject
+            }
+        }
+    }
+    if ti.text == "": Text {
+        x: 11px;
+        height: root.height;
+        text: root.placeholder;
+        font-size: 14px;
+        color: Theme.text-secondary;
+        vertical-alignment: center;
+        accessible-role: none;
+    }
+    // The bottom edge: secondary text colour at rest, a 2 px accent line when focused.
+    Rectangle {
+        x: 1px;
+        y: root.height - self.height;
+        width: root.width - 2px;
+        height: ti.has-focus ? 2px : 1px;
+        border-bottom-left-radius: 4px;
+        border-bottom-right-radius: 4px;
+        background: ti.has-focus ? Theme.accent : Theme.text-secondary;
+    }
+}
+
+// A picker whose choices can be disabled (Size of Raasta's "(too big for this screen)").
+export component Picker inherits Rectangle {
+    in property <[Choice]> choices;
+    in property <int> current;
+    in property <string> label;
+    // Space from the picker's bottom edge to the window's; the list opens upward when it
+    // wouldn't fit below (Slint otherwise pushes it up over the picker itself).
+    in property <length> room-below: 1000px;
+    property <length> menu-height: root.choices.length * 32px + 10px;
+    property <bool> up: root.room-below < root.menu-height + 8px;
+    callback picked(int);
+    forward-focus: fs;
+    height: 32px;
+    min-width: 112px;
+    border-radius: 4px;
+    border-width: 1px;
+    border-color: Theme.control-stroke;
+    background: ta.has-hover ? Theme.card-bg-secondary : Theme.card-bg;
+    accessible-role: combobox;
+    accessible-label: root.label;
+    accessible-value: root.choices[root.current].text;
+    accessible-action-default => { popup.show(); }
+    ta := TouchArea { clicked => { popup.show(); } }
+    fs := FocusScope {
+        x: 0;
+        width: 0;
+        key-pressed(e) => {
+            if e.text == Key.Space || e.text == Key.Return || e.text == Key.DownArrow { popup.show(); return accept; }
+            reject
+        }
+    }
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 8px;
+        spacing: 8px;
+        Text {
+            horizontal-stretch: 1;
+            text: root.choices[root.current].text;
+            font-size: 14px;
+            color: Theme.text;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        Icon {
+            y: (parent.height - self.height) / 2;
+            commands: Icons.chev-down;
+            size: 16px;
+            stroke: Theme.text-secondary;
+        }
+    }
+    if fs.has-focus: FocusRing { border-radius: root.border-radius; }
+    popup := PopupWindow {
+        x: 0px;
+        y: root.up ? -root.menu-height - 4px : root.height + 4px;
+        width: max(root.width, list.preferred-width);
+        height: root.menu-height;
+        close-policy: close-on-click-outside;
+        Rectangle {
+            background: Theme.menu-bg;
+            border-radius: 8px;
+            border-width: 1px;
+            border-color: Theme.frame-stroke;
+            list := VerticalLayout {
+                padding: 4px;
+                for c[i] in root.choices: Rectangle {
+                    height: 32px;
+                    border-radius: 4px;
+                    background: c.enabled && row.has-hover ? Theme.subtle-hover : transparent;
+                    row := TouchArea {
+                        enabled: c.enabled;
+                        clicked => { popup.close(); root.picked(i); }
+                    }
+                    Rectangle {
+                        x: 0px;
+                        width: 3px;
+                        height: i == root.current ? 16px : 0px;
+                        border-radius: 1.5px;
+                        background: Theme.accent;
+                    }
+                    HorizontalLayout {
+                        padding-left: 12px;
+                        padding-right: 12px;
+                        Text {
+                            text: c.text;
+                            font-size: 14px;
+                            color: c.enabled ? Theme.text : Theme.text-disabled;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Two-choice segmented control (Sites mode).
+export component Segmented inherits Rectangle {
+    in property <[string]> items;
+    in property <int> current;
+    in property <string> label;
+    callback picked(int);
+    height: 38px;
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: Theme.control-stroke;
+    background: Theme.card-bg-secondary;
+    accessible-role: radio-group;
+    accessible-label: root.label;
+    HorizontalLayout {
+        padding: 2px;
+        spacing: 2px;
+        for t[i] in root.items: Rectangle {
+            horizontal-stretch: 1;
+            border-radius: 4px;
+            background: i == root.current ? Theme.accent : sa.has-hover ? Theme.subtle-hover : transparent;
+            accessible-role: radio-button;
+            accessible-checkable: true;
+            accessible-checked: i == root.current;
+            accessible-label: t;
+            accessible-action-default => { root.picked(i); }
+            sa := TouchArea { clicked => { root.picked(i); } }
+            Text {
+                width: parent.width - 16px;
+                text: t;
+                font-size: 14px;
+                font-weight: i == root.current ? 600 : 400;
+                color: i == root.current ? Theme.on-accent : Theme.text;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                wrap: word-wrap;
+                accessible-role: none;
+            }
+        }
+    }
+}
+
+// Modal confirm dialog drawn over the window: the primary (accent) action, then Cancel. Esc cancels.
+export component DialogOverlay inherits Rectangle {
+    in property <Dialog> data;
+    callback result(bool);
+    background: #00000066;
+    TouchArea { }
+    FocusScope {
+        init => { self.focus(); }
+        key-pressed(e) => {
+            if e.text == Key.Escape { root.result(false); return accept; }
+            reject
+        }
+        CardFrame {
+            width: min(parent.width - 32px, 420px);
+            height: body.preferred-height;
+            background: Theme.layer-bg;
+            border-radius: 8px;
+            accessible-role: groupbox;
+            accessible-label: root.data.title;
+            body := VerticalLayout {
+                VerticalLayout {
+                    padding: 20px;
+                    spacing: 10px;
+                    Text {
+                        text: root.data.title;
+                        font-size: 20px;
+                        font-weight: 600;
+                        color: Theme.text;
+                        wrap: word-wrap;
+                        accessible-role: none;
+                    }
+                    Text {
+                        text: root.data.text;
+                        font-size: 14px;
+                        color: Theme.text;
+                        wrap: word-wrap;
+                    }
+                }
+                Rectangle {
+                    background: Theme.card-bg-secondary;
+                    border-bottom-left-radius: 8px;
+                    border-bottom-right-radius: 8px;
+                    RowDivider { y: 0px; }
+                    HorizontalLayout {
+                        padding-left: 20px;
+                        padding-right: 20px;
+                        padding-top: 16px;
+                        padding-bottom: 16px;
+                        spacing: 8px;
+                        Button {
+                            horizontal-stretch: 1;
+                            text: root.data.primary;
+                            primary: true;
+                            clicked => { root.result(true); }
+                        }
+                        Button {
+                            horizontal-stretch: 1;
+                            text: "Cancel";
+                            clicked => { root.result(false); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

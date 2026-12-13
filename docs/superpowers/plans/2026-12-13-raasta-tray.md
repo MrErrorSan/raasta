@@ -4,39 +4,39 @@ overview: A Rust + Slint tray app built on thinkvision-control's shell. It runs 
 todos:
   - id: skeleton
     content: Workspace, crates, release profile, toolchain, licence files; pin the shared types and traits in raasta-core. Blocks everything.
-    status: pending
+    status: completed
     wave: 1
   - id: ci
     content: .github/workflows/ci.yml from tvc (windows-latest; fmt --check, test, clippy -D warnings, release build with the 12 MB exe check) and .gitattributes. Runs on every push to dev and every PR. Covers A22.
-    status: pending
+    status: completed
     wave: 1
   - id: engine-files
     content: data/pinned.toml for the zapret2 v1.0.8 archive and its files; download via System32 curl.exe, unpack via System32 tar.exe, SHA-256 check. Settles Q1. Covers A2.
-    status: pending
+    status: completed
     wave: 2
   - id: catalogue
     content: tools/import_catalogue.py turns zapret2-gui 78bc61e's winws2 strategies into data/strategies.toml, plus the PTCL group; vendor the lists and blobs; catalogue.rs loads, fills placeholders, validates. Settles Q2. Covers A3, A12.
-    status: pending
+    status: completed
     wave: 2
   - id: scan
-    content: Port Sluis probe.rs (curl outcome, Through on any HTTP code) and write the ranking runner against the Engine and Prober traits. Covers A6, A7.
-    status: pending
+    content: "Write the curl prober (outcome mapping, Through on any HTTP code) from the plan's pinned probe mapping, and the ranking runner against the Engine and Prober traits. Covers A6, A7. (Changed 2026-12-13, owner: written from this plan, not ported from Sluis.)"
+    status: completed
     wave: 2
   - id: shell
     content: Copy thinkvision-control's app shell (main, tray, instance, efficiency, theme and controls, build.rs, icons) into raasta-app with the monitor code removed; the fixed main window and the resizable Preferences window from specs/ui/UI-SPEC.md, driven by a stub state so every UI-SPEC state can be shown, both freed on close; app scale spike (Q5). Covers A10 (shell part), A15, A17, A18, A20.
-    status: pending
+    status: completed
     wave: 2
   - id: winws
     content: raasta-engine winws.rs (spawn winws2 on a kill-on-close Job Object, early-exit check, foreign winws/winws2 detection) and sites.rs (write the one site file the mode needs). Covers A1, A4, A9, A13, A14.
-    status: pending
+    status: completed
     wave: 3
   - id: controller
     content: raasta-app controller wiring the core chain (connect, health check, fallback), ranking with progress and cancel, the site mode and per-mode lists, pin, tray state; maps every chain state to its UI-SPEC row. Covers A1, A4–A8, A10, A13, A14, A16, A19.
-    status: pending
+    status: completed
     wave: 3
   - id: autostart-installer
-    content: Highest-privileges logon task (schtasks), app manifest requireAdministrator, Inno Setup script adapted from ThinkVisionControl.iss, ATTRIBUTION.md, README. Covers A10 (start with Windows), D3, D5.
-    status: pending
+    content: Highest-privileges logon task (schtasks), app manifest requireAdministrator, Inno Setup script adapted from ThinkVisionControl.iss, ATTRIBUTION.md, README. Covers A10 (start with Windows), D3, D5. (The manifest is embedded in release builds only, so tests run without admin; changed 2026-12-13.)
+    status: completed
     wave: 4
   - id: measure-verify
     content: scripts/measure-ram.ps1; measure thinkvision-control with its window open (Q3); full verification on this PC; RAM against D1. Covers A11 and the verification list.
@@ -44,11 +44,11 @@ todos:
     wave: 4
   - id: ui-audit
     content: A fresh agent runs specs/ui/AUDIT-PROMPT.md against the release build and writes docs/superpowers/reviews/ui-audit-<date>.md; one fixer applies the findings; the auditor re-checks only the fixed items. Covers A15–A20 and the UI-SPEC.
-    status: pending
+    status: completed
     wave: 5
   - id: release
-    content: scripts/make-windows-setup.ps1 and .github/workflows/release.yml from tvc (Inno via choco, cargo-about notices, tag = Cargo version check, SHA256SUMS, draft pre-release from docs/releases/<version>.md); CHANGELOG.md; ship 0.0.1 as the test release. Covers A21, A23.
-    status: pending
+    content: scripts/make-windows-setup.ps1 (runs scripts/fetch-engine.ps1 first, which puts the pinned engine files in build/engine for the installer; D9 bundle, 2026-12-14) and .github/workflows/release.yml from tvc (Inno via choco, cargo-about notices, tag = Cargo version check, SHA256SUMS, draft pre-release from docs/releases/<version>.md); CHANGELOG.md; ship 0.0.1 as the test release. Covers A21, A23.
+    status: in_progress
     wave: 6
   - id: winget
     content: "0.0.2 only, after 0.0.1 is tested (D10): the D9 decision applied, the .iss checked against A24, PRIVACY.md, the winget manifest validated with winget validate and installed silently in Windows Sandbox, the 0.0.2 submission with wingetcreate new, then the update job in release.yml. Covers A24."
@@ -116,8 +116,15 @@ presets (D0).
     `--hostlist-exclude={lists}/list-exclude-user.txt` for `all_except`.
 - `crates/raasta-core/src/domains.rs`: normalize a typed domain (lowercase, strip the
   scheme, path and port, IDN to punycode) and the "in both lists" rule (A4, A14).
-- `crates/raasta-engine/src/autostart.rs`: `schtasks /Create /SC ONLOGON /RL HIGHEST` and
-  `/Delete` (A10, D3).
+- `crates/raasta-engine/src/autostart.rs`: `schtasks /Create /XML` and `/Delete` (A10, D3).
+  - *Changed 2026-12-13:* the task is a logon trigger with HighestAvailable, no time limit,
+    runs on battery, and normal priority. schtasks' own `/SC ONLOGON` defaults stop the task
+    after 72 hours, block it on battery, and run it below normal priority.
+  - The XML is written to the data folder, not `%TEMP%`.
+- `crates/raasta-engine/src/lib.rs` `secure_data_dir` (added 2026-12-13): at every start,
+  `%ProgramData%\Raasta` is made admin-only for writing (owner Administrators; Users read),
+  with nothing inherited. By default ProgramData lets any user create files in it, which
+  would let a normal program plant arguments for the elevated app.
 - `crates/raasta-app/`: `build.rs`, `src/main.rs`, `src/controller.rs`, `src/tray.rs`,
   `src/platform/{instance,efficiency}.rs`, `ui/main.slint` (the fixed main window: giant
   button, state, line, message slot), `ui/prefs.slint` (Preferences: Method, Sites,
@@ -131,7 +138,10 @@ presets (D0).
   (`python -I tools/import_catalogue.py <zapret2-gui dir> > data/strategies.toml`).
 - `scripts/measure-ram.ps1`: generalized from the measurement script used on zapret2-gui
   (a process plus its children, working set and private, at set times).
-- `packaging/windows/Raasta.iss`: adapted from `ThinkVisionControl.iss`.
+- `packaging/windows/Raasta.iss`: adapted from `ThinkVisionControl.iss`. It carries the
+  engine files from `build/engine/` into `%ProgramData%\Raasta\engine\` (D9, 2026-12-14).
+- `scripts/fetch-engine.ps1`: downloads the archive `data/pinned.toml` names, checks it
+  and every file against the pinned SHA-256, and lays the files out in `build/engine/`.
 - `ATTRIBUTION.md`, `README.md`.
 
 ## Pinned contracts (land in `skeleton`, before wave 2)
@@ -260,7 +270,8 @@ pub struct RankResult { pub id: String, pub ranked_at: String, pub through: u32,
     with `--ui-state` for each state. One fixer applies its findings, then the same
     auditor re-checks only those items. The owner sees the UI only after this.
 11. **release (0.0.1):** copy tvc's `scripts/make-windows-setup.ps1` (reads
-    `[workspace.package] version`, runs ISCC, writes `build/Raasta-Setup-<version>.exe`)
+    `[workspace.package] version`, runs `scripts/fetch-engine.ps1`, then ISCC, writes
+    `build/Raasta-Setup-<version>.exe`)
     and `.github/workflows/release.yml`. The release workflow has two jobs:
     - Windows: install Inno with choco, run cargo-about 0.9.3 for
       `THIRD-PARTY-NOTICES.txt`, build the setup, and upload it.
@@ -393,7 +404,10 @@ on this PC, with zapret2-gui quit and **its engine ended**
 13. **CI:** the latest `dev` run is green on GitHub (`gh run list --branch dev`).
 14. **0.0.1:** pushing tag `v0.0.1` makes a draft pre-release holding
     `Raasta-Setup-0.0.1.exe` and `SHA256SUMS.txt`. The setup installs and uninstalls,
-    and Add/Remove Programs shows "Raasta 0.0.1" by MrErrorSan.
+    and Add/Remove Programs shows "Raasta", version 0.0.1, by MrErrorSan. Offline after
+    install, the first start shows the driver notice, skips the download and goes to
+    Finding the best method (D9, A2). (Changed
+    2026-12-13: the name stays "Raasta" to match winget's PackageName, per A24.)
 15. **0.0.2 (winget):** `winget validate` passes. In Windows Sandbox,
     `winget install --manifest <dir>` installs silently, the app runs, and `winget
     uninstall` removes it.
@@ -402,7 +416,11 @@ Report each acceptance line as done, not done, or changed, with its evidence.
 
 ## Open questions
 
-- **Q5 (A20): how to apply the app scale.** Findings from the Slint 1.18.1 source:
+- **Q5 (A20): settled 2026-12-13 by the spike: the guaranteed path.** On the live path, the
+  software renderer panics, because its buffer doesn't follow the new size (`lib.rs:591`).
+  Apply saves `ui_scale`, drops the open windows, sets `SLINT_SCALE_FACTOR` = DPI × scale
+  and recreates them. The engine keeps running. Original findings from the Slint 1.18.1
+  source:
   - The winit backend reads `SLINT_SCALE_FACTOR` **each time a window is created**
     (`i-slint-backend-winit-1.18.1/winitwindowadapter.rs:602`). The value is absolute:
     it replaces the monitor DPI instead of multiplying it.
@@ -422,8 +440,8 @@ Report each acceptance line as done, not done, or changed, with its evidence.
 
 - **D9 (owner, before 0.0.2):** bundle the pinned zapret2 files in the installer, or
   keep the first-run download (winget policy 1.2.1). 0.0.1 keeps the download (A2).
-- **Q1** `cygwin1.dll` need, answered in `engine-files`.
-- **Q2** kinlay0 `--blob` handling in the import, answered in `catalogue`.
+- ~~Q1~~ settled 2026-12-13: `cygwin1.dll` is needed and pinned.
+- ~~Q2~~ settled 2026-12-13: explicit `--blob=` arguments (see spec A3).
 - **Q3** tvc's window-open RAM, answered in `measure-verify`.
 - **Q4** ranking time, answered at the first real ranking. If it takes much over 8
   minutes, add "quick re-rank" (top 10 plus PTCL).
