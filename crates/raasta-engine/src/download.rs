@@ -58,6 +58,8 @@ fn system32(exe: &str) -> Command {
 /// Downloads the pinned archive and installs its files into `engine_dir`, or changes nothing there.
 pub fn install(engine_dir: &Path, on_step: &mut dyn FnMut(Step)) -> Result<(), SetupError> {
     let pinned = pinned();
+    // A loaded driver locks WinDivert64.sys, and the repair swaps the whole folder.
+    crate::unload_driver(engine_dir);
     let archive = engine_dir.with_extension("zip");
     let r = download(&pinned, &archive, on_step).and_then(|()| {
         on_step(Step::Checking);

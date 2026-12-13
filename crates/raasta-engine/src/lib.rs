@@ -41,13 +41,47 @@ fn restrict(dir: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-fn icacls(path: &Path, args: &[&str]) -> std::io::Result<()> {
+/// Unloads the WinDivert driver if it was loaded from `engine_dir` (A9). It stays loaded after the last engine exits
+/// and locks `WinDivert64.sys`, so Quit and a repair call this. Another app's WinDivert is left alone.
+pub fn unload_driver(engine_dir: &Path) {
+    let qc = |args: &[&str]| {
+        system32("sc.exe")
+            .args(args)
+            .stderr(Stdio::null())
+            .output()
+            .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+            .unwrap_or_default()
+    };
+    if !driver_is_ours(&qc(&["qc", "WinDivert"]), engine_dir) {
+        return;
+    }
+    let _ = qc(&["stop", "WinDivert"]);
+    for _ in 0..30 {
+        let q = qc(&["query", "WinDivert"]);
+        if !q.contains("RUNNING") && !q.contains("PENDING") {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+}
+
+fn driver_is_ours(qc: &str, engine_dir: &Path) -> bool {
+    let dir = engine_dir.to_string_lossy().to_lowercase();
+    qc.lines()
+        .any(|l| l.trim_start().starts_with("BINARY_PATH_NAME") && l.to_lowercase().contains(&dir))
+}
+
+fn system32(exe: &str) -> Command {
     let root = std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into());
-    let ok = Command::new(PathBuf::from(root).join("System32").join("icacls.exe"))
+    let mut c = Command::new(PathBuf::from(root).join("System32").join(exe));
+    c.creation_flags(0x0800_0000).stdin(Stdio::null());
+    c
+}
+
+fn icacls(path: &Path, args: &[&str]) -> std::io::Result<()> {
+    let ok = system32("icacls.exe")
         .arg(path)
         .args(args)
-        .creation_flags(0x0800_0000)
-        .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .status()?
@@ -91,5 +125,16 @@ mod tests {
         // Back to inherited entries, so the folder can be removed.
         let _ = icacls(&dir, &["/reset", "/T", "/C", "/Q"]);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Quit unloads only Raasta's own copy of the driver: stopping another app's WinDivert would cut that app off.
+    #[test]
+    fn only_our_own_driver_is_unloaded() {
+        let ours = "SERVICE_NAME: WinDivert\r\n        BINARY_PATH_NAME   : \\??\\C:\\ProgramData\\Raasta\\engine\\bin\\WinDivert64.sys\r\n";
+        let theirs = "        BINARY_PATH_NAME   : \\??\\C:\\Users\\me\\AppData\\Local\\Programs\\zapret2-gui\\bin\\WinDivert64.sys";
+        let dir = Path::new(r"C:\ProgramData\Raasta\engine");
+        assert!(driver_is_ours(ours, dir));
+        assert!(!driver_is_ours(theirs, dir));
+        assert!(!driver_is_ours("[SC] OpenService FAILED 1060", dir));
     }
 }

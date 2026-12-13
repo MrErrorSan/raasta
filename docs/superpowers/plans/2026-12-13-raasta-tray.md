@@ -414,7 +414,8 @@ on this PC, with zapret2-gui quit and **its engine ended**
     Finding the best method (D9, A2). Then the second start (added 2026-12-14): end
     Raasta and open it again. It opens ready (Connect, no driver notice), keeps its
     ranking, and every file in `%ProgramData%\Raasta` is readable. Quit from the tray
-    leaves no `winws2` running (A9). (Changed
+    leaves no `winws2` running and no WinDivert service (`sc query WinDivert`, A9). Run the
+    setup again while connected: it succeeds (no rollback), and Raasta reopens ready. (Changed
     2026-12-13: the name stays "Raasta" to match winget's PackageName, per A24.)
 15. **0.0.2 (winget):** `winget validate` passes. In Windows Sandbox,
     `winget install --manifest <dir>` installs silently, the app runs, and `winget
