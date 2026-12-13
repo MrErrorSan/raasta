@@ -20,6 +20,8 @@ export struct Message {
     secondary-action: string,
     link: string,
     more: string,
+    more-bold: string,  // when set, `more` + bold `more-bold` + `more-after` (the process name in Conflict)
+    more-after: string,
     step: int,
 }
 

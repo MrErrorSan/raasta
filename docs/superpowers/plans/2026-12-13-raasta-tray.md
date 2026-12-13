@@ -44,7 +44,7 @@ todos:
     wave: 4
   - id: ui-audit
     content: A fresh agent runs specs/ui/AUDIT-PROMPT.md against the release build and writes docs/superpowers/reviews/ui-audit-<date>.md; one fixer applies the findings; the auditor re-checks only the fixed items. Covers A15–A20 and the UI-SPEC.
-    status: pending
+    status: completed
     wave: 5
   - id: release
     content: scripts/make-windows-setup.ps1 and .github/workflows/release.yml from tvc (Inno via choco, cargo-about notices, tag = Cargo version check, SHA256SUMS, draft pre-release from docs/releases/<version>.md); CHANGELOG.md; ship 0.0.1 as the test release. Covers A21, A23.

@@ -3,7 +3,8 @@
 //!
 //! Flags: `--tray` starts without the window (Start with Windows); `--ui-state <name>` starts in any UI-SPEC state
 //! with sample data (`view::UiState::NAMES`; for the UI audit, in every build); `--prefs` also opens Preferences;
-//! `--dark` / `--light` force a theme.
+//! `--dark` / `--light` force a theme; `--screen-at X,Y` opens on the screen holding that point (physical pixels;
+//! for testing on a second screen).
 slint::include_modules!();
 
 mod app;
@@ -41,9 +42,24 @@ fn main() -> Result<(), slint::PlatformError> {
     };
 
     platform::dpi_aware();
-    let listener = match platform::instance::start() {
-        platform::instance::Start::Forwarded => return Ok(()),
-        platform::instance::Start::Primary(l) => l,
+    let screen_at = args
+        .iter()
+        .position(|a| a == "--screen-at")
+        .and_then(|i| args.get(i + 1));
+    if let Some((x, y)) = screen_at.and_then(|s| s.split_once(',')) {
+        if let (Ok(x), Ok(y)) = (x.trim().parse(), y.trim().parse()) {
+            let _ = platform::SCREEN_AT.set((x, y));
+        }
+    }
+    // `--ui-state` is a preview harness: it never joins the single instance, so it can run
+    // next to a real (possibly elevated) Raasta without forwarding to it.
+    let listener = if ui_state.is_some() {
+        None
+    } else {
+        match platform::instance::start() {
+            platform::instance::Start::Forwarded => return Ok(()),
+            platform::instance::Start::Primary(l) => Some(l),
+        }
     };
     select_backend(scheme)?;
 
@@ -60,9 +76,11 @@ fn main() -> Result<(), slint::PlatformError> {
     if ui_state.is_none() {
         app.start_controller(has("--tray"));
     }
-    listener.listen(|| {
-        let _ = slint::invoke_from_event_loop(|| app::with(|a| a.show_main()));
-    });
+    if let Some(listener) = listener {
+        listener.listen(|| {
+            let _ = slint::invoke_from_event_loop(|| app::with(|a| a.show_main()));
+        });
+    }
     app.start_tray();
     if has("--tray") {
         platform::efficiency::set_window_visible(false);

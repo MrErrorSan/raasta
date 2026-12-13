@@ -1,9 +1,9 @@
 // Preferences (UI-SPEC "Preferences"): its own resizable window with the Method, Sites and General cards. One column
 // below 900 px, two from 900 px (Method left; Sites and General right). The site list starts collapsed (A17).
-import { Palette, Button, LineEdit, ScrollView, Switch } from "std-widgets.slint";
+import { Palette, Button, ScrollView, Switch } from "std-widgets.slint";
 import { Theme, Icons, Icon, Logo } from "theme.slint";
 import { Using, Tile, MethodRow, SiteRow, Choice, Dialog } from "types.slint";
-import { CardFrame, RowDivider, SectionHeader, Link, IconButton, Bars, DashedBorder, Picker, Segmented, DialogOverlay, FocusRing } from "controls.slint";
+import { CardFrame, RowDivider, SectionHeader, Link, IconButton, Bars, DashedBorder, Picker, Segmented, DialogOverlay, FocusRing, Field } from "controls.slint";
 
 // Everything Preferences shows and every action it can take. Rust fills it (src/view.rs) and listens.
 export global PrefsData {
@@ -22,6 +22,7 @@ export global PrefsData {
     in property <string> sites-note;
     in property <int> sites-note-tone;
     in-out property <bool> list-open;
+    in-out property <string> site-entry;    // the Sites input; Rust clears it after a successful Add
     in property <bool> start-with-windows;
     in property <int> check-index;          // into 1, 5, 15, 30 minutes
     in property <[Choice]> scales;
@@ -89,7 +90,10 @@ component TileView inherits Rectangle {
     min-height: 56px;
     accessible-role: groupbox;
     accessible-label: root.tile.name;
-    accessible-description: root.tile.text + root.tile.ms;
+    accessible-description: root.tile.text + (root.second ? " · " : "") + (root.tile.link ? "Find the best method" : root.tile.ms);
+    property <bool> second: root.tile.ms != "" || root.tile.link;
+    property <bool> stack: root.second
+        && m-text.preferred-width + m-dot.preferred-width + m-second.preferred-width + 8px > root.width - 33px;
     VerticalLayout {
         padding-left: 10px;
         padding-right: 4px;
@@ -112,29 +116,82 @@ component TileView inherits Rectangle {
                 horizontal-stretch: 1;
             }
         }
-        HorizontalLayout {
-            padding-left: 15px;
-            padding-right: 4px;
-            alignment: start;
-            spacing: 4px;
-            Text {
-                text: root.tile.text;
-                font-size: Theme.t12;
-                color: Theme.tone(root.tile.text-tone);
-                overflow: elide;
+        // The result sits on one line when it fits; otherwise the second part (time or link)
+        // drops to its own line, so the status word is never cut. The wrapper's fixed width
+        // hints keep the tile's width independent of that choice (no binding loop).
+        Rectangle {
+            min-width: 0px;
+            preferred-width: 0px;
+            horizontal-stretch: 1;
+            height: root.stack ? 2 * m-text.preferred-height : m-text.preferred-height;
+            if !root.stack: HorizontalLayout {
+                padding-left: 15px;
+                padding-right: 4px;
+                alignment: start;
+                spacing: 4px;
+                Text {
+                    text: root.tile.text;
+                    font-size: Theme.t12;
+                    color: Theme.tone(root.tile.text-tone);
+                }
+                if root.second: Text {
+                    text: "·";
+                    font-size: Theme.t12;
+                    color: Theme.tone(root.tile.text-tone);
+                }
+                if root.tile.ms != "": Text {
+                    text: root.tile.ms;
+                    font-size: Theme.t12;
+                    color: Theme.tone(root.tile.ms-tone);
+                }
+                if root.tile.link: Link {
+                    text: "Find the best method";
+                    font-size: Theme.t12;
+                    ink: Theme.error-fg;
+                    clicked => { PrefsData.find-best(); }
+                }
             }
-            if root.tile.ms != "": Text {
-                text: root.tile.ms;
-                font-size: Theme.t12;
-                color: Theme.tone(root.tile.ms-tone);
-            }
-            if root.tile.link: Link {
-                text: "Find the best method";
-                font-size: Theme.t12;
-                ink: Theme.error-fg;
-                clicked => { PrefsData.find-best(); }
+            if root.stack: VerticalLayout {
+                padding-left: 15px;
+                padding-right: 4px;
+                Text {
+                    text: root.tile.text;
+                    font-size: Theme.t12;
+                    color: Theme.tone(root.tile.text-tone);
+                    overflow: elide;
+                }
+                if root.tile.ms != "": Text {
+                    text: root.tile.ms;
+                    font-size: Theme.t12;
+                    color: Theme.tone(root.tile.ms-tone);
+                }
+                if root.tile.link: HorizontalLayout {
+                    alignment: start;
+                    Link {
+                        text: "Find the best method";
+                        font-size: Theme.t12;
+                        ink: Theme.error-fg;
+                        clicked => { PrefsData.find-best(); }
+                    }
+                }
             }
         }
+    }
+    // Measured outside the layout (never shown) to decide between one line and two.
+    m-text := Text {
+        visible: false;
+        text: root.tile.text;
+        font-size: Theme.t12;
+    }
+    m-second := Text {
+        visible: false;
+        text: root.tile.link ? "Find the best method" : root.tile.ms;
+        font-size: Theme.t12;
+    }
+    m-dot := Text {
+        visible: false;
+        text: "·";
+        font-size: Theme.t12;
     }
     IconButton {
         x: parent.width - 28px;
@@ -443,15 +500,12 @@ component MethodCard inherits VerticalLayout {
                         spacing: 6px;
                         HorizontalLayout {
                             spacing: 6px;
-                            site := LineEdit {
-                                placeholder-text: "A site, like www.reddit.com";
-                                accessible-label: "Add a test site";
-                                init => { self.focus(); }
+                            site := Field {
+                                placeholder: "A site, like www.reddit.com";
+                                label: "Add a test site";
+                                init => { self.focus-field(); }
                                 accepted(t) => { PrefsData.add-test-site(t); }
-                                key-pressed(e) => {
-                                    if e.text == Key.Escape { PrefsData.adding = false; return accept; }
-                                    reject
-                                }
+                                escape => { PrefsData.adding = false; }
                             }
                             Button { text: "Add"; clicked => { PrefsData.add-test-site(site.text); } }
                             IconButton {
@@ -673,30 +727,40 @@ component SitesCard inherits VerticalLayout {
                         }
                     }
                 }
-                Rectangle {
-                    background: Theme.card-bg-secondary;
-                    border-bottom-left-radius: Theme.radius;
-                    border-bottom-right-radius: Theme.radius;
-                    VerticalLayout {
-                        padding-left: 16px;
-                        padding-right: 16px;
-                        padding-top: 12px;
-                        padding-bottom: 12px;
-                        spacing: 8px;
-                        HorizontalLayout {
+                RowDivider { }
+                // Inset by the card's 1 px border so the border stays visible around the row.
+                HorizontalLayout {
+                    padding-left: 1px;
+                    padding-right: 1px;
+                    padding-bottom: 1px;
+                    Rectangle {
+                        // card-bg like the list rows, inside the card's border, so the input row
+                        // reads as part of the card in dark too.
+                        background: Theme.card-bg;
+                        border-bottom-left-radius: Theme.radius - 1px;
+                        border-bottom-right-radius: Theme.radius - 1px;
+                        VerticalLayout {
+                            padding-left: 15px;
+                            padding-right: 16px;
+                            padding-top: 12px;
+                            padding-bottom: 12px;
                             spacing: 8px;
-                            entry := LineEdit {
-                                placeholder-text: except ? "A site that breaks with Raasta on" : "Add a site, like www.example.com";
-                                accessible-label: "Add a site";
-                                accepted(t) => { PrefsData.add-site(t); }
+                            HorizontalLayout {
+                                spacing: 8px;
+                                entry := Field {
+                                    placeholder: except ? "A site that breaks with Raasta on" : "Add a site, like www.example.com";
+                                    label: "Add a site";
+                                    text <=> PrefsData.site-entry;
+                                    accepted(t) => { PrefsData.add-site(t); }
+                                }
+                                Button { text: "Add"; clicked => { PrefsData.add-site(entry.text); } }
                             }
-                            Button { text: "Add"; clicked => { PrefsData.add-site(entry.text); } }
-                        }
-                        if PrefsData.sites-note != "": Text {
-                            text: PrefsData.sites-note;
-                            font-size: Theme.t12;
-                            color: PrefsData.sites-note-tone == 0 ? Theme.text-secondary : Theme.tone(PrefsData.sites-note-tone);
-                            wrap: word-wrap;
+                            if PrefsData.sites-note != "": Text {
+                                text: PrefsData.sites-note;
+                                font-size: Theme.t12;
+                                color: PrefsData.sites-note-tone == 0 ? Theme.text-secondary : Theme.tone(PrefsData.sites-note-tone);
+                                wrap: word-wrap;
+                            }
                         }
                     }
                 }
@@ -775,6 +839,7 @@ component GeneralCard inherits VerticalLayout {
                 icon: Icons.clock;
                 title: "Check every";
                 Picker {
+                    room-below: PrefsData.window-height - self.absolute-position.y - self.height;
                     choices: [{ text: "1 minute", enabled: true }, { text: "5 minutes", enabled: true },
                         { text: "15 minutes", enabled: true }, { text: "30 minutes", enabled: true }];
                     current: PrefsData.check-index;
@@ -827,6 +892,7 @@ component GeneralCard inherits VerticalLayout {
                             VerticalLayout {
                                 alignment: center;
                                 Picker {
+                                    room-below: PrefsData.window-height - self.absolute-position.y - self.height;
                                     choices: PrefsData.scales;
                                     current: PrefsData.scale-index;
                                     label: "Size of Raasta";
@@ -843,6 +909,7 @@ component GeneralCard inherits VerticalLayout {
                         spacing: 8px;
                         alignment: start;
                         Picker {
+                            room-below: PrefsData.window-height - self.absolute-position.y - self.height;
                             choices: PrefsData.scales;
                             current: PrefsData.scale-index;
                             label: "Size of Raasta";

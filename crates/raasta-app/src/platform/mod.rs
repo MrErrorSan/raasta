@@ -20,11 +20,15 @@ pub fn dpi_aware() {
     unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
 }
 
-/// The primary screen's work area in physical pixels (x, y, width, height) and its DPI scale (1.0 = 96 dpi).
+/// The screen Raasta opens on: the primary one, or the one at `--screen-at X,Y` (a test flag for the UI audit).
+pub static SCREEN_AT: std::sync::OnceLock<(i32, i32)> = std::sync::OnceLock::new();
+
+/// That screen's work area in physical pixels (x, y, width, height) and its DPI scale (1.0 = 96 dpi).
 pub fn work_area() -> ((i32, i32, i32, i32), f32) {
+    let (x, y) = SCREEN_AT.get().copied().unwrap_or((0, 0));
     // SAFETY: plain out-parameters with their sizes set.
     unsafe {
-        let monitor = MonitorFromPoint(POINT { x: 0, y: 0 }, MONITOR_DEFAULTTOPRIMARY);
+        let monitor = MonitorFromPoint(POINT { x, y }, MONITOR_DEFAULTTOPRIMARY);
         let mut info: MONITORINFO = std::mem::zeroed();
         info.cbSize = size_of::<MONITORINFO>() as u32;
         let r = if GetMonitorInfoW(monitor, &mut info) != 0 {

@@ -28,17 +28,24 @@ component BigButton inherits Rectangle {
     in property <Look> look;
     in property <string> label;
     in property <bool> compact;
+    // 0..1 when the busy work has a known fraction; below 0 for a plain ring.
+    in property <float> progress: -1;
     callback clicked;
     property <bool> on: root.look == Look.on;
     property <bool> busy: root.look == Look.busy || root.look == Look.busydis;
     property <bool> enabled: root.look == Look.off || root.look == Look.on || root.look == Look.busy;
-    property <brush> fg: root.on ? Theme.on-accent : root.busy ? Theme.accent : root.enabled ? Theme.text-secondary : Theme.text-disabled;
+    // busydis keeps the ring but draws glyph and label disabled, so it doesn't look clickable.
+    property <brush> fg: root.on ? Theme.on-accent : root.look == Look.busy ? Theme.accent : root.enabled ? Theme.text-secondary : Theme.text-disabled;
+    property <bool> arc: root.busy && root.progress >= 0;
+    // The progress arc, in a 100-unit box: clockwise from the top, on the ring's centre line.
+    property <float> r: 50 - 150 / (root.width / 1px);
+    property <angle> sweep: clamp(root.progress, 0, 0.9999) * 360deg;
     forward-focus: fs;
     width: root.compact ? 124px : 168px;
     height: self.width;
     border-radius: self.width / 2;
     border-width: root.busy ? 3px : root.on ? 0px : 1px;
-    border-color: root.busy ? Theme.accent : Theme.control-stroke;
+    border-color: root.busy && !root.arc ? Theme.accent : Theme.control-stroke;
     background: root.on ? (ta.has-hover ? Theme.accent.brighter(6%) : Theme.accent)
               : ta.has-hover && root.enabled && !root.busy ? Theme.card-bg-secondary : Theme.card-bg;
     accessible-role: button;
@@ -57,6 +64,17 @@ component BigButton inherits Rectangle {
             if e.text == Key.Space || e.text == Key.Return { root.clicked(); return accept; }
             reject
         }
+    }
+    if root.arc && root.progress > 0: Path {
+        width: root.width;
+        height: root.height;
+        viewbox-width: 100;
+        viewbox-height: 100;
+        stroke: Theme.accent;
+        stroke-width: 3px;
+        stroke-line-cap: butt;
+        commands: "M 50 " + (50 - root.r) + " A " + root.r + " " + root.r + " 0 " + (root.progress > 0.5 ? "1" : "0") + " 1 "
+            + (50 + root.r * Math.sin(root.sweep)) + " " + (50 - root.r * Math.cos(root.sweep));
     }
     VerticalLayout {
         alignment: center;
@@ -213,6 +231,7 @@ export component MainWindow inherits Window {
                 BigButton {
                     look: root.front.look;
                     label: root.front.label;
+                    progress: root.front.indeterminate ? -1 : root.front.progress;
                     compact: root.compact;
                     clicked => { root.button-pressed(); }
                 }

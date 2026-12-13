@@ -77,6 +77,8 @@ pub struct App {
     scheme: i32,
     /// Before the first pin: (pinned, fallback), for Unpin and Undo (sample path).
     before_pin: Cell<(Option<usize>, bool)>,
+    /// Before the first pin: the failing test sites, restored when the pin goes (sample path).
+    failing_before: RefCell<Vec<String>>,
     /// The controller; `None` on the `--ui-state` sample path.
     pub ctl: RefCell<Option<crate::controller::Ctl>>,
 }
@@ -90,6 +92,7 @@ impl App {
             tray: RefCell::new(None),
             scheme,
             before_pin: Cell::new((None, true)),
+            failing_before: RefCell::new(Vec::new()),
             ctl: RefCell::new(None),
         });
         app.apply_scale_factor();
@@ -189,10 +192,16 @@ impl App {
         self.with_main(|ui| {
             let _ = ui.show();
             ui.window().set_minimized(false);
-            ui.window().with_winit_window(|w| {
+            // The winit window exists only from a later event-loop turn: wait for it.
+            let weak = ui.as_weak();
+            let _ = slint::spawn_local(async move {
+                let Some(ui) = weak.upgrade() else { return };
+                let Ok(w) = ui.window().winit_window().await else {
+                    return;
+                };
                 w.focus_window();
                 if let Ok(slint::winit_030::winit::raw_window_handle::RawWindowHandle::Win32(h)) =
-                    slint::winit_030::winit::raw_window_handle::HasWindowHandle::window_handle(w).map(|h| h.as_raw())
+                    slint::winit_030::winit::raw_window_handle::HasWindowHandle::window_handle(&*w).map(|h| h.as_raw())
                 {
                     platform::round_corners(h.hwnd.get());
                 }
@@ -236,9 +245,30 @@ impl App {
             }
             let _ = ui.show();
             ui.window().set_minimized(false);
-            ui.window().with_winit_window(|w| {
+            // The winit window is created on a later event-loop turn, so wait for it (`with_winit_window` right
+            // after `show` finds none and does nothing).
+            let weak = ui.as_weak();
+            let _ = slint::spawn_local(async move {
+                let Some(ui) = weak.upgrade() else { return };
+                let Ok(w) = ui.window().winit_window().await else {
+                    return;
+                };
+                // UI-SPEC: no maximize button. Windows draws a greyed maximize box whenever the minimize box is
+                // there, so both go and only close remains. winit keeps these flags across Slint's later
+                // `set_resizable` calls.
                 use slint::winit_030::winit::window::WindowButtons;
-                w.set_enabled_buttons(WindowButtons::MINIMIZE | WindowButtons::CLOSE);
+                w.set_enabled_buttons(WindowButtons::CLOSE);
+                // Filling a short work area: the outer frame fits it, not the inner size (else the title bar pushes
+                // the bottom under the taskbar).
+                let ((_, _, _, h), dpi) = platform::work_area();
+                if (h as f32 / dpi) < 560.0 {
+                    let (inner, outer) = (w.inner_size(), w.outer_size());
+                    let frame = outer.height.saturating_sub(inner.height);
+                    let _ = w.request_inner_size(slint::winit_030::winit::dpi::PhysicalSize::new(
+                        inner.width,
+                        (h as u32).saturating_sub(frame),
+                    ));
+                }
                 w.focus_window();
             });
         }
@@ -375,6 +405,13 @@ impl App {
         }
     }
 
+    /// Empties the Sites input after a site was added (a refused one keeps its text).
+    pub fn clear_site_entry(&self) {
+        if let Some(ui) = self.prefs.borrow().as_ref() {
+            ui.global::<PrefsData>().set_site_entry("".into());
+        }
+    }
+
     /// Every user intent goes to the controller; on the `--ui-state` path it moves the sample model instead.
     pub fn on_action(self: &Rc<Self>, action: Action) {
         log(&format!("Action: {action:?}"));
@@ -419,6 +456,7 @@ impl App {
             Action::PickMethod(i) => {
                 if m.pinned.is_none() {
                     self.before_pin.set((None, m.fallback));
+                    *self.failing_before.borrow_mut() = m.failing.clone();
                 } else {
                     self.before_pin.set((m.pinned, self.before_pin.get().1));
                 }
@@ -427,11 +465,13 @@ impl App {
                     .methods
                     .get(i)
                     .is_some_and(|x| m.tests.iter().any(|t| x.fails.contains(&t.domain)));
+                pinned_failing(&mut m);
             }
             Action::Unpin => {
                 m.pinned = None;
                 m.pick_note = false;
                 m.fallback = self.before_pin.get().1;
+                m.failing = self.failing_before.borrow().clone();
             }
             Action::Keep => m.pick_note = false,
             Action::Undo => {
@@ -439,6 +479,9 @@ impl App {
                 m.pick_note = false;
                 if m.pinned.is_none() {
                     m.fallback = self.before_pin.get().1;
+                    m.failing = self.failing_before.borrow().clone();
+                } else {
+                    pinned_failing(&mut m);
                 }
             }
             Action::AddTestSite(input) => {
@@ -471,6 +514,7 @@ impl App {
                     Ok(d) => {
                         m.sites_note.clear();
                         if except { &mut m.sites_except } else { &mut m.sites_only }.push(d);
+                        self.clear_site_entry();
                     }
                     Err(AddError::IsTestSite) => {
                         m.sites_note = "This is one of your test sites. Remove it there first.".into();
@@ -485,17 +529,31 @@ impl App {
             }
             Action::SetStartWithWindows(on) => m.start_with_windows = on,
             Action::SetCheckMinutes(n) => m.check_minutes = n,
-            Action::OpenConfigFolder => {
-                let dir = config::data_dir();
-                let _ = std::fs::create_dir_all(&dir);
-                let _ = std::process::Command::new("explorer").arg(dir).spawn();
-            }
+            // Sample path: nothing is opened and no folder is created.
+            Action::OpenConfigFolder => {}
             Action::Quit => {
                 let _ = slint::quit_event_loop();
             }
         }
         drop(m);
         self.render();
+    }
+}
+
+/// Sample path: a live connection on the pinned method fails exactly the test sites that
+/// method can't open, so the Using row and the tiles agree with the pin note.
+fn pinned_failing(m: &mut Model) {
+    let Some(method) = m.pinned.and_then(|i| m.methods.get(i)) else {
+        return;
+    };
+    if m.state.live() {
+        let fails: Vec<String> = m
+            .tests
+            .iter()
+            .filter(|t| method.fails.contains(&t.domain))
+            .map(|t| t.domain.clone())
+            .collect();
+        m.failing = fails;
     }
 }
 

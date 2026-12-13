@@ -447,6 +447,7 @@ impl App {
                 };
                 match r {
                     Ok(d) => {
+                        self.clear_site_entry();
                         self.note(Some(d), APPLYING);
                         self.apply();
                     }

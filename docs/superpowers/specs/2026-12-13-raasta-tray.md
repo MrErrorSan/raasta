@@ -81,7 +81,8 @@ you visit. It defeats blocks based on the site name (DPI). IP blocks are out of 
 ## Acceptance lines
 
 - **A1 Connect.** One click starts the top-ranked strategy (or the pinned one) on its
-  engine, then checks the test sites. *Connected* (green) only when every test site gets
+  engine, then checks the test sites. *Connected* (a green tray badge; the button takes the
+  accent, per UI-SPEC; wording fixed 2026-12-13) only when every test site gets
   through. Otherwise, if fallback is on, A5 runs. *Disconnect* ends the engine.
   - While connecting, the main window says only "Connecting…", naming no sites.
   - **Connected, but not every test site opens** (a pinned method, or fallback off or
@@ -171,7 +172,8 @@ you visit. It defeats blocks based on the site name (DPI). IP blocks are out of 
   - The catalogue import **removes `--ipset` and the shipped hostlists** from every
     strategy, so the mode is honest. Each profile gets only the mode's one argument.
 - **A16 "No bypass needed".** When every test site opens without Raasta, the main
-  window says so ("Your test sites already open on this connection") and offers **Turn
+  window says so ("Your sites already open on this connection", UI-SPEC's wording; fixed
+  2026-12-13) and offers **Turn
   on anyway**.
 - **A17 Collapsed by default.** The site list starts collapsed. The ranked methods sit
   behind **Choose ▾**, not on screen.
@@ -215,7 +217,8 @@ you visit. It defeats blocks based on the site name (DPI). IP blocks are out of 
   - Protection is off while the search runs (one engine at a time). The confirmation
     says "Blocked sites won't open for about 5–8 minutes". Afterwards Raasta returns
     to the state it was in (Off stays Off).
-  - Progress shows "12 / 40, kinlay0 DOUBLE FAKE ALT: passed". It can be cancelled. Results are
+  - Progress shows "17 of 40 methods tested · about 4 min left", as UI-SPEC words it
+    (example changed 2026-12-13 to match UI-SPEC). It can be cancelled. Results are
     saved after each strategy, and the previous strategy is reconnected at the end.
 - **A8 Results kept.** Each strategy stores `ranked_at`, through and total counts, the
   failed sites, median TLS time and pass/fail in `state.toml`. **Choose ▾** in

@@ -58,7 +58,9 @@ Nothing else.
 - `off`: neutral, label "Connect".
 - `on`: accent fill, label "Disconnect".
 - `busy`: accent ring with progress, label "Cancel".
-- `busydis`: busy look, disabled.
+- `busydis`: busy look, disabled: the ring keeps its progress, and the glyph and label are
+  drawn in the disabled text colour, so it doesn't look clickable. (Decided 2026-12-13
+  after the UI audit; the mock's grey button is the older look.)
 - `dis`: greyed and disabled, label "Connect".
 
 **Message kinds:**
@@ -188,7 +190,8 @@ The cards are in this order: **Method, Sites, General**.
   - except: "Nothing here. Raasta works on every site."
   - only: "No sites yet. Add one that's blocked for you."
 - **In "Only these sites":** the blocked test sites appear in the list as "added
-  automatically (test site)", with no ×. They're removed from their tile.
+  automatically (test site)", with no ×. Their tiles in Test sites stay as they are, × and
+  all; removing one there removes it from the list too. (Clarified 2026-12-13.)
 - **Add rules:**
   - A pasted URL is cut down to its domain.
   - A duplicate shows a note in the row: "Already in your list." Input that isn't a site
@@ -210,7 +213,8 @@ The cards are in this order: **Method, Sites, General**.
   - Apply reopens Raasta's windows at the new scale; the engine keeps running. Plan Q5
     decides whether it can be instant.
 - **Open config folder** (chevron).
-- **About Raasta:** "Version 0.1.0 · GPL-3.0". It expands to the credits (zapret2,
+- **About Raasta:** "Version <the Cargo version> · GPL-3.0" (for example "Version 0.0.1 ·
+  GPL-3.0"). It expands to the credits (zapret2,
   WinDivert, zapret2-gui data, kinlay0, Sluis, thinkvision-control).
 
 ## Not in the app (decided; don't add)
@@ -223,6 +227,14 @@ The cards are in this order: **Method, Sites, General**.
 - Two simultaneous site lists.
 - Hide-able cards.
 - Shadows or pulsing animations (Slint software renderer).
+
+## Where the mock differs (UI-SPEC wins; don't re-flag)
+
+- The mock has a consent line under the driver notice; UI-SPEC has none.
+- The mock shows an indeterminate bar under Connecting; UI-SPEC has none.
+- In some-fail, the mock gives the accent to Find the best method. UI-SPEC gives it to the
+  first button, Try again.
+- The mock draws `busydis` as a grey button (see Button looks).
 
 ## Mock-only data (not product facts)
 

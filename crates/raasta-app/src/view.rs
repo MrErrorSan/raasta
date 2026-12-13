@@ -455,11 +455,10 @@ pub fn front(m: &Model) -> Front {
                 "stop",
             );
             msg.link = "How to stop it yourself".into();
-            msg.more = format!(
-                "In Task Manager, open Details, select {} and press End task.",
-                m.foreign
-            )
-            .into();
+            // "In Task Manager, open Details, select **winws.exe** and press End task."
+            msg.more = "In Task Manager, open Details, select ".into();
+            msg.more_bold = m.foreign.clone().into();
+            msg.more_after = " and press End task.".into();
             ("Can't connect", "Another bypass app is running".into(), Look::Dis, msg)
         }
         CouldntDownload => (
@@ -716,7 +715,7 @@ fn tile(m: &Model, t: &TestSite, can_find: bool) -> Tile {
     } else if matches!(s, NoInternet { .. }) {
         plain("idle", "No internet");
     } else if !t.blocked {
-        plain("hollow", "Opens without Raasta ·");
+        plain("hollow", "Opens without Raasta");
         out.ms = format!("{ms} ms").into();
         out.ms_tone = tone;
     } else if s.searching() {
@@ -725,7 +724,7 @@ fn tile(m: &Model, t: &TestSite, can_find: bool) -> Tile {
         plain("checking", "Checking…");
     } else if matches!(s, Trouble) || m.failing.contains(&t.domain) || !s.live() {
         out.mark = "blocked".into();
-        out.text = if can_find { "Blocked ·" } else { "Blocked" }.into();
+        out.text = "Blocked".into();
         out.text_tone = 3;
         out.link = can_find;
     } else {
