@@ -125,6 +125,11 @@ presets (D0).
   `%ProgramData%\Raasta` is made admin-only for writing (owner Administrators; Users read),
   with nothing inherited. By default ProgramData lets any user create files in it, which
   would let a normal program plant arguments for the elevated app.
+  Changed 2026-12-14: the grants go on the folder alone, as inheritable entries, and
+  everything inside is reset to inherit them. Granting with `/T` left every file with an
+  empty access list, so the second start couldn't read `state.toml` and fell back to
+  setup (found in the 0.0.1 install test). Guarded by
+  `data_dir_stays_readable_across_starts`.
 - `crates/raasta-app/`: `build.rs`, `src/main.rs`, `src/controller.rs`, `src/tray.rs`,
   `src/platform/{instance,efficiency}.rs`, `ui/main.slint` (the fixed main window: giant
   button, state, line, message slot), `ui/prefs.slint` (Preferences: Method, Sites,
@@ -406,7 +411,10 @@ on this PC, with zapret2-gui quit and **its engine ended**
     `Raasta-Setup-0.0.1.exe` and `SHA256SUMS.txt`. The setup installs and uninstalls,
     and Add/Remove Programs shows "Raasta", version 0.0.1, by MrErrorSan. Offline after
     install, the first start shows the driver notice, skips the download and goes to
-    Finding the best method (D9, A2). (Changed
+    Finding the best method (D9, A2). Then the second start (added 2026-12-14): end
+    Raasta and open it again. It opens ready (Connect, no driver notice), keeps its
+    ranking, and every file in `%ProgramData%\Raasta` is readable. Quit from the tray
+    leaves no `winws2` running (A9). (Changed
     2026-12-13: the name stays "Raasta" to match winget's PackageName, per A24.)
 15. **0.0.2 (winget):** `winget validate` passes. In Windows Sandbox,
     `winget install --manifest <dir>` installs silently, the app runs, and `winget

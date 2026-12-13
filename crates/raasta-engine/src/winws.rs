@@ -64,6 +64,16 @@ impl Winws {
     }
 }
 
+impl Winws {
+    /// Puts `child` on the job, so it dies when Raasta does.
+    fn adopt(&self, child: &Child) -> std::io::Result<()> {
+        if unsafe { AssignProcessToJobObject(self.job, child.as_raw_handle() as HANDLE) } == 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+        Ok(())
+    }
+}
+
 impl Engine for Winws {
     fn start(&mut self, s: &Strategy) -> Result<(), EngineError> {
         self.stop();
@@ -83,8 +93,7 @@ impl Engine for Winws {
             .stderr(Stdio::null())
             .spawn()
             .map_err(|e| EngineError::Os(format!("start winws2: {e}")))?;
-        if unsafe { AssignProcessToJobObject(self.job, child.as_raw_handle() as HANDLE) } == 0 {
-            let e = std::io::Error::last_os_error();
+        if let Err(e) = self.adopt(&child) {
             let _ = child.kill();
             return Err(EngineError::Os(format!("AssignProcessToJobObject: {e}")));
         }
@@ -171,5 +180,27 @@ mod tests {
     fn process_list_sees_this_process_else_foreign_engines_go_unnoticed() {
         let me = std::process::id();
         assert!(processes().iter().any(|(_, pid)| *pid == me));
+    }
+
+    /// Quit, a crash or Task Manager all end Raasta's process, which closes the job handle: Windows must then kill the
+    /// engine, or it keeps filtering traffic with nothing to stop it (A9, D6). Dropping `Winws` closes the handle the
+    /// same way; the child is not handed to it, so only the job can end it.
+    #[test]
+    fn closing_the_job_kills_the_engine() {
+        let engines = Winws::new(std::env::temp_dir()).unwrap();
+        let mut child = Command::new("ping")
+            .args(["-n", "60", "127.0.0.1"])
+            .creation_flags(CREATE_NO_WINDOW)
+            .stdout(Stdio::null())
+            .spawn()
+            .unwrap();
+        engines.adopt(&child).unwrap();
+        assert!(child.try_wait().unwrap().is_none(), "still running while Raasta runs");
+        drop(engines);
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while child.try_wait().unwrap().is_none() {
+            assert!(Instant::now() < deadline, "the engine outlived the job");
+            std::thread::sleep(Duration::from_millis(50));
+        }
     }
 }

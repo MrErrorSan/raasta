@@ -17,6 +17,8 @@ jobs:
       - uses: actions/checkout@v4
       # The toolchain, clippy and rustfmt pinned in rust-toolchain.toml.
       - run: rustup toolchain install
+      # Reuses compiled dependencies between runs; the release workflow stays uncached, so releases build clean.
+      - uses: Swatinem/rust-cache@v2
       - name: Format
         run: cargo fmt --all --check
       - name: Test
