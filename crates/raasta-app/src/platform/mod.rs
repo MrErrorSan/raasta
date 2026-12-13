@@ -77,3 +77,51 @@ pub fn round_corners(hwnd: isize) {
         )
     };
 }
+
+/// Local time: ("YYYY-MM-DD", "HH:MM").
+pub fn now() -> (String, String) {
+    // SAFETY: fills a plain struct.
+    let t = unsafe {
+        let mut t = std::mem::zeroed();
+        windows_sys::Win32::System::SystemInformation::GetLocalTime(&mut t);
+        t
+    };
+    (
+        format!("{:04}-{:02}-{:02}", t.wYear, t.wMonth, t.wDay),
+        format!("{:02}:{:02}", t.wHour, t.wMinute),
+    )
+}
+
+/// A tray notification on Slint's own tray icon (its hidden window, uID 1): Slint 1.18's tray has no notification API.
+pub fn notify(title: &str, text: &str) {
+    use windows_sys::Win32::System::Threading::GetCurrentProcessId;
+    use windows_sys::Win32::UI::Shell::{Shell_NotifyIconW, NIF_INFO, NIM_MODIFY, NOTIFYICONDATAW};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{FindWindowExW, GetWindowThreadProcessId, HWND_MESSAGE};
+    let class = wide("SlintSystemTrayWindow");
+    // SAFETY: NUL-terminated strings, a zeroed struct with its size set, and fixed-size copies into its buffers.
+    unsafe {
+        let mut hwnd: HWND = std::ptr::null_mut();
+        loop {
+            hwnd = FindWindowExW(HWND_MESSAGE, hwnd, class.as_ptr(), std::ptr::null());
+            let mut pid = 0;
+            if hwnd.is_null() || (GetWindowThreadProcessId(hwnd, &mut pid) != 0 && pid == GetCurrentProcessId()) {
+                break;
+            }
+        }
+        if hwnd.is_null() {
+            return;
+        }
+        let mut data: NOTIFYICONDATAW = std::mem::zeroed();
+        data.cbSize = size_of::<NOTIFYICONDATAW>() as u32;
+        data.hWnd = hwnd;
+        data.uID = 1;
+        data.uFlags = NIF_INFO;
+        for (dst, src) in [(&mut data.szInfoTitle[..], title), (&mut data.szInfo[..], text)] {
+            let n = dst.len() - 1;
+            for (d, s) in dst.iter_mut().take(n).zip(src.encode_utf16()) {
+                *d = s;
+            }
+        }
+        Shell_NotifyIconW(NIM_MODIFY, &data);
+    }
+}

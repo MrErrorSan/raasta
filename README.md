@@ -28,36 +28,64 @@ it something anyone can use:
   working, it switches to the next one that works.
 - **You choose the sites.** The default is "All sites except these", and you can
   switch to "Only these sites".
-- **Light.** About 30 MB in the tray, with no browser engine inside.
+- **Light.** It aims for about 30 MB in the tray, with no browser engine inside. The
+  zapret2 engine runs as its own small process next to it.
 - **Leaves nothing behind.** If you quit Raasta, or it crashes or gets ended, the bypass
   stops with it and your traffic goes direct.
 
+## What it isn't
+
 Raasta doesn't hide your IP or your traffic. It isn't a VPN or a proxy, and it sends
-nothing anywhere: it only changes how your own connection's first packets look.
+nothing anywhere: it only changes how your own connection's first packets look. Sites
+that block you by IP address, or that are blocked in other ways, stay blocked.
 
-## Requirements
+## What it needs from your PC
 
-- Windows 10 or 11, 64-bit.
-- Administrator rights. zapret2 uses the WinDivert network driver, and Raasta tells you
-  before installing it.
+- Windows 10 (version 1809 or later) or Windows 11, 64-bit.
+- **Administrator rights.** Raasta always runs as administrator, so Windows asks once
+  when you open it. "Start with Windows" uses a scheduled task, so there is no prompt at
+  sign-in.
+- **The WinDivert network driver.** zapret2 needs it to see your connection's packets.
+  On first run Raasta downloads the official zapret2 release, checks every file
+  against a fixed fingerprint, and tells you before the driver is installed.
 
 ## Install
 
 Releases will be on the [Releases page](https://github.com/MrErrorSan/raasta/releases)
-as `Raasta-Setup-<version>.exe`, with `SHA256SUMS.txt`. A winget package
-(`winget install MrErrorSan.Raasta`) will follow from 0.0.2.
+as `Raasta-Setup-<version>.exe`, with `SHA256SUMS.txt`. Run the setup and open Raasta
+from the Start menu. A winget package (`winget install MrErrorSan.Raasta`) will follow
+from 0.0.2.
+
+To remove it, uninstall Raasta from Settings > Apps. The uninstaller stops Raasta,
+removes "Start with Windows", and asks whether to delete your settings and the
+downloaded engine in `%ProgramData%\Raasta`.
 
 ## Build from source
 
-Rust (the version in `rust-toolchain.toml`) and Windows:
+You need Windows and Rust 1.100 (pinned in `rust-toolchain.toml`; rustup picks it up).
+CI builds on `windows-latest` with the MSVC toolchain.
 
 ```sh
 cargo build --release
-cargo test --workspace
+cargo test --workspace --locked
+cargo clippy --workspace --all-targets --locked -- -D warnings
 ```
 
-The installer needs [Inno Setup 6](https://jrsoftware.org/isinfo.php):
-`./scripts/make-windows-setup.ps1`.
+The installer needs [Inno Setup 6](https://jrsoftware.org/isinfo.php) and is built from
+[`packaging/windows/Raasta.iss`](packaging/windows/Raasta.iss) by
+`scripts/make-windows-setup.ps1`, which passes in the version from `Cargo.toml`.
+
+To check RAM use: `./scripts/measure-ram.ps1` (a running `raasta` and its engine, at
+20, 40, 60 and 80 seconds), or `./scripts/measure-ram.ps1 -Exe target\release\raasta.exe`.
+
+**Without MSVC:** the Windows GNU toolchain can't link `windows-sys` 0.61, but you can
+cross-build and test from WSL (Ubuntu with rustup and `mingw-w64`; WSL runs the test
+`.exe` on Windows):
+
+```sh
+rustup target add x86_64-pc-windows-gnu
+cargo test --target x86_64-pc-windows-gnu -p raasta-engine
+```
 
 ## Contributing
 
@@ -70,15 +98,12 @@ The installer needs [Inno Setup 6](https://jrsoftware.org/isinfo.php):
 
 ## Credits
 
-Raasta stands on other people's work:
-
-- [zapret2](https://github.com/bol-van/zapret2) by bol-van (MIT)
-- [WinDivert](https://github.com/basil00/WinDivert) (LGPL-3.0)
-- The strategy catalogue from [zapret2-gui](https://github.com/mqclass/zapret2-gui) and
-  kinlay0 (MIT)
-- The Sluis probe and ranking rules
-
-Full attribution will be in `ATTRIBUTION.md`.
+Raasta stands on other people's work: [zapret2](https://github.com/bol-van/zapret2) by
+bol-van, [WinDivert](https://github.com/basil00/WinDivert) by basil00, the strategy data
+from [zapret2-gui](https://github.com/mqclass/zapret2-gui) and kinlay0, the design of
+[Sluis](https://github.com/rayytor/sluis)'s site checker and ranking, and the app shell
+of [thinkvision-control](https://github.com/MrErrorSan/thinkvision-control). Who made
+what, and under which licence, is in [ATTRIBUTION.md](ATTRIBUTION.md).
 
 ## License
 

@@ -1,4 +1,5 @@
-// The .exe embeds the app icon and version info: Explorer, the Start menu and the taskbar take the icon from the file.
+// The .exe embeds the app icon, version info and the administrator manifest. Explorer, the Start menu and the
+// taskbar take the icon from the file.
 use std::path::PathBuf;
 
 fn main() {
@@ -12,12 +13,23 @@ fn main() {
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
         let icon = assets.join("raasta.ico");
         println!("cargo:rerun-if-changed={}", icon.display());
-        let embedded = winresource::WindowsResource::new()
-            .set_icon(icon.to_str().unwrap())
+        let mut res = winresource::WindowsResource::new();
+        res.set_icon(icon.to_str().unwrap())
             .set("ProductName", "Raasta")
             .set("FileDescription", "Raasta")
-            .set("LegalCopyright", "GPL-3.0-or-later")
-            .compile();
+            .set("LegalCopyright", "GPL-3.0-or-later");
+        // D3: the whole app runs elevated (WinDivert, ending a foreign engine, the logon task). Release builds only:
+        // cargo links a bin's unit tests with the bin's resources, and tests must run without admin.
+        if std::env::var("PROFILE").as_deref() == Ok("release") {
+            res.set_manifest(
+                r#"<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
+  <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3"><security><requestedPrivileges>
+    <requestedExecutionLevel level="requireAdministrator" uiAccess="false"/>
+  </requestedPrivileges></security></trustInfo>
+</assembly>"#,
+            );
+        }
+        let embedded = res.compile();
         // CI (MSVC) has rc.exe; a local GNU toolchain without windres still builds, without the icon.
         if let Err(e) = embedded {
             println!("cargo:warning=no icon or version info in the exe: {e}");

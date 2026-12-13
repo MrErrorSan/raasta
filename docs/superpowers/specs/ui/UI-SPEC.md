@@ -191,7 +191,9 @@ The cards are in this order: **Method, Sites, General**.
   automatically (test site)", with no ×. They're removed from their tile.
 - **Add rules:**
   - A pasted URL is cut down to its domain.
-  - A duplicate shows a note in the row.
+  - A duplicate shows a note in the row: "Already in your list." Input that isn't a site
+    shows "That doesn't look like a site." The same two notes apply to the add-tile input
+    in Test sites. (Wording added 2026-12-13: UI-SPEC asked for a note but gave no text.)
   - A test site can't be added to "Leave these alone": "This is one of your test sites.
     Remove it there first."
   - Each add or remove shows "Applying…", then "Applied".

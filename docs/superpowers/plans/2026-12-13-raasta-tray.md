@@ -28,15 +28,15 @@ todos:
     wave: 2
   - id: winws
     content: raasta-engine winws.rs (spawn winws2 on a kill-on-close Job Object, early-exit check, foreign winws/winws2 detection) and sites.rs (write the one site file the mode needs). Covers A1, A4, A9, A13, A14.
-    status: pending
+    status: completed
     wave: 3
   - id: controller
     content: raasta-app controller wiring the core chain (connect, health check, fallback), ranking with progress and cancel, the site mode and per-mode lists, pin, tray state; maps every chain state to its UI-SPEC row. Covers A1, A4–A8, A10, A13, A14, A16, A19.
-    status: pending
+    status: completed
     wave: 3
   - id: autostart-installer
-    content: Highest-privileges logon task (schtasks), app manifest requireAdministrator, Inno Setup script adapted from ThinkVisionControl.iss, ATTRIBUTION.md, README. Covers A10 (start with Windows), D3, D5.
-    status: pending
+    content: Highest-privileges logon task (schtasks), app manifest requireAdministrator, Inno Setup script adapted from ThinkVisionControl.iss, ATTRIBUTION.md, README. Covers A10 (start with Windows), D3, D5. (The manifest is embedded in release builds only, so tests run without admin; changed 2026-12-13.)
+    status: completed
     wave: 4
   - id: measure-verify
     content: scripts/measure-ram.ps1; measure thinkvision-control with its window open (Q3); full verification on this PC; RAM against D1. Covers A11 and the verification list.
@@ -116,8 +116,15 @@ presets (D0).
     `--hostlist-exclude={lists}/list-exclude-user.txt` for `all_except`.
 - `crates/raasta-core/src/domains.rs`: normalize a typed domain (lowercase, strip the
   scheme, path and port, IDN to punycode) and the "in both lists" rule (A4, A14).
-- `crates/raasta-engine/src/autostart.rs`: `schtasks /Create /SC ONLOGON /RL HIGHEST` and
-  `/Delete` (A10, D3).
+- `crates/raasta-engine/src/autostart.rs`: `schtasks /Create /XML` and `/Delete` (A10, D3).
+  - *Changed 2026-12-13:* the task is a logon trigger with HighestAvailable, no time limit,
+    runs on battery, and normal priority. schtasks' own `/SC ONLOGON` defaults stop the task
+    after 72 hours, block it on battery, and run it below normal priority.
+  - The XML is written to the data folder, not `%TEMP%`.
+- `crates/raasta-engine/src/lib.rs` `secure_data_dir` (added 2026-12-13): at every start,
+  `%ProgramData%\Raasta` is made admin-only for writing (owner Administrators; Users read),
+  with nothing inherited. By default ProgramData lets any user create files in it, which
+  would let a normal program plant arguments for the elevated app.
 - `crates/raasta-app/`: `build.rs`, `src/main.rs`, `src/controller.rs`, `src/tray.rs`,
   `src/platform/{instance,efficiency}.rs`, `ui/main.slint` (the fixed main window: giant
   button, state, line, message slot), `ui/prefs.slint` (Preferences: Method, Sites,
@@ -393,7 +400,8 @@ on this PC, with zapret2-gui quit and **its engine ended**
 13. **CI:** the latest `dev` run is green on GitHub (`gh run list --branch dev`).
 14. **0.0.1:** pushing tag `v0.0.1` makes a draft pre-release holding
     `Raasta-Setup-0.0.1.exe` and `SHA256SUMS.txt`. The setup installs and uninstalls,
-    and Add/Remove Programs shows "Raasta 0.0.1" by MrErrorSan.
+    and Add/Remove Programs shows "Raasta", version 0.0.1, by MrErrorSan. (Changed
+    2026-12-13: the name stays "Raasta" to match winget's PackageName, per A24.)
 15. **0.0.2 (winget):** `winget validate` passes. In Windows Sandbox,
     `winget install --manifest <dir>` installs silently, the app runs, and `winget
     uninstall` removes it.

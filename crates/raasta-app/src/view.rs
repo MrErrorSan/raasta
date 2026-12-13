@@ -203,8 +203,12 @@ pub struct Model {
     pub site_notes: Vec<(String, String)>,
     /// Under the site list's input (a refused add).
     pub sites_note: String,
+    /// Under the site list's input: a refusal (red) rather than "Applying…" / "Applied".
+    pub sites_note_error: bool,
     /// Under the add-tile input.
     pub add_note: String,
+    /// The foreign engine's process name (Conflict details).
+    pub foreign: String,
     pub start_with_windows: bool,
     pub check_minutes: u32,
     pub ui_scale: f32,
@@ -257,7 +261,7 @@ impl Model {
     }
 
     fn failing_names(&self) -> Vec<String> {
-        self.names(|t| t.blocked && self.failing.contains(&t.domain))
+        self.names(|t| self.failing.contains(&t.domain))
     }
 
     fn method_fails(&self, i: usize) -> Vec<String> {
@@ -451,7 +455,11 @@ pub fn front(m: &Model) -> Front {
                 "stop",
             );
             msg.link = "How to stop it yourself".into();
-            msg.more = "In Task Manager, open Details, select winws.exe and press End task.".into();
+            msg.more = format!(
+                "In Task Manager, open Details, select {} and press End task.",
+                m.foreign
+            )
+            .into();
             ("Can't connect", "Another bypass app is running".into(), Look::Dis, msg)
         }
         CouldntDownload => (
@@ -568,22 +576,27 @@ fn setup_msg(step: i32) -> Message {
 
 /// The dialogs: "find" (Find the best method?) and "stop" (Stop zapret2-gui?).
 pub fn dialog(m: &Model, action: &str) -> Dialog {
+    let n = m.methods.len();
     let (title, text, primary) = match action {
         "stop" => (
             "Stop zapret2-gui?",
-            "This ends zapret2-gui's engine. zapret2-gui itself stays installed. Then Raasta connects.",
+            "This ends zapret2-gui's engine. zapret2-gui itself stays installed. Then Raasta connects.".to_string(),
             "Stop it and connect",
         ),
         _ if m.state.live() => (
             "Find the best method?",
-            "Blocked sites won't open for about 5–8 minutes while Raasta tests 40 methods. Raasta turns back on \
-             with the best one when it finishes.",
+            format!(
+                "Blocked sites won't open for about 5–8 minutes while Raasta tests {n} methods. Raasta turns back \
+                 on with the best one when it finishes."
+            ),
             "Find the best method",
         ),
         _ => (
             "Find the best method?",
-            "Raasta tests 40 methods, about 5–8 minutes. Protection is off while it searches. Raasta stays off \
-             afterwards.",
+            format!(
+                "Raasta tests {n} methods, about 5–8 minutes. Protection is off while it searches. Raasta stays \
+                 off afterwards."
+            ),
             "Find the best method",
         ),
     };
@@ -838,7 +851,7 @@ pub fn render_prefs(ui: &PrefsWindow, m: &Model) {
     d.set_mode(if m.mode == Mode::Only { 1 } else { 0 });
     d.set_sites(model(site_rows(m)));
     d.set_sites_note(m.sites_note.clone().into());
-    d.set_sites_note_tone(if m.sites_note.is_empty() { 0 } else { 3 });
+    d.set_sites_note_tone(if m.sites_note_error { 3 } else { 0 });
     d.set_start_with_windows(m.start_with_windows);
     d.set_check_index(CHECK_MINUTES.iter().position(|&c| c == m.check_minutes).unwrap_or(1) as i32);
     d.set_scales(model(scales(m)));
@@ -931,7 +944,9 @@ pub fn sample(state: UiState) -> Model {
         ],
         site_notes: Vec::new(),
         sites_note: String::new(),
+        sites_note_error: false,
         add_note: String::new(),
+        foreign: "winws.exe".into(),
         start_with_windows: false,
         check_minutes: 5,
         ui_scale: 1.0,

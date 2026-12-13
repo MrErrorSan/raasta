@@ -7,6 +7,7 @@
 slint::include_modules!();
 
 mod app;
+mod controller;
 mod platform;
 mod tray;
 mod view;
@@ -46,10 +47,19 @@ fn main() -> Result<(), slint::PlatformError> {
     };
     select_backend(scheme)?;
 
+    if ui_state.is_none() {
+        // Admin-only for writing before anything is read from it; fails when not elevated (development).
+        if let Err(e) = raasta_engine::secure_data_dir(&config::data_dir()) {
+            app::log(&format!("Data folder not secured: {e}"));
+        }
+    }
     let mut model = view::sample(state);
     model.ui_scale = Config::load(&config::config_path()).ui_scale;
     let app = app::App::new(model, scheme);
     app::install(app.clone());
+    if ui_state.is_none() {
+        app.start_controller(has("--tray"));
+    }
     listener.listen(|| {
         let _ = slint::invoke_from_event_loop(|| app::with(|a| a.show_main()));
     });

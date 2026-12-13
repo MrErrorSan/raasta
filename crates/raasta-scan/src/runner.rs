@@ -37,7 +37,7 @@ pub enum End {
     NoBypassNeeded,
     /// Every baseline probe got no connection: nothing is ranked, so saved results aren't overwritten (A6).
     NoInternet,
-    /// A foreign `winws`/`winws2` (name, PID): aborted, nothing restarted (A13).
+    /// A foreign `winws`/`winws2` (name, PID): aborted, our engine stopped, nothing restarted (A13).
     Foreign(Vec<(String, u32)>),
 }
 
@@ -52,10 +52,10 @@ pub fn run(
         return End::NoTestSites;
     }
     let foreign = engine.foreign();
+    engine.stop();
     if !foreign.is_empty() {
         return End::Foreign(foreign);
     }
-    engine.stop();
     let baseline = round(prober, r.sites);
     progress(Progress::Baseline(&baseline));
     if baseline.iter().all(|(_, o)| *o == Outcome::Unreachable) {
@@ -325,6 +325,25 @@ mod tests {
         );
         assert_eq!(end, End::Foreign(vec![("winws2.exe".into(), 4242)]));
         assert_eq!(*s.w.log.lock().unwrap(), ["start a"]);
+    }
+
+    #[test]
+    fn runner_foreign_at_start_stops_our_engine_else_it_keeps_running_behind_conflict() {
+        let mut s = setup(&[]);
+        s.engine.foreign_after_starts = Some(0);
+        *s.w.running.lock().unwrap() = Some("prev".into());
+        let list = [strat("a")];
+        let site_list = sites(&["x.com"]);
+        let end = run(
+            &ranking(&list, &site_list, None),
+            &mut s.engine,
+            &s.prober,
+            &AtomicBool::new(false),
+            &mut |_| {},
+        );
+        assert_eq!(end, End::Foreign(vec![("winws2.exe".into(), 4242)]));
+        assert_eq!(*s.w.running.lock().unwrap(), None);
+        assert!(s.w.log.lock().unwrap().is_empty());
     }
 
     #[test]

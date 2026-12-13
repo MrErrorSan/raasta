@@ -1,6 +1,6 @@
 //! The shell: the tray, the two windows (each created on open and dropped on close, so a closed window costs no
-//! memory), the app scale (A20), and the one seam the controller fills in: [`App::on_action`]. Until the controller
-//! lands, actions are logged and a few move the sample model so every screen can be reached.
+//! memory), the app scale (A20), and the one seam to the controller: [`App::on_action`]. On the `--ui-state` path
+//! actions move the sample model instead, so every screen can be reached.
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -75,8 +75,10 @@ pub struct App {
     tray: RefCell<Option<Tray>>,
     /// 0 = follow Windows, 1 = dark, 2 = light (developer flags).
     scheme: i32,
-    /// Before the first pin: (pinned, fallback), for Unpin and Undo.
+    /// Before the first pin: (pinned, fallback), for Unpin and Undo (sample path).
     before_pin: Cell<(Option<usize>, bool)>,
+    /// The controller; `None` on the `--ui-state` sample path.
+    pub ctl: RefCell<Option<crate::controller::Ctl>>,
 }
 
 impl App {
@@ -88,16 +90,10 @@ impl App {
             tray: RefCell::new(None),
             scheme,
             before_pin: Cell::new((None, true)),
+            ctl: RefCell::new(None),
         });
         app.apply_scale_factor();
         app
-    }
-
-    /// Changes the state and shows it everywhere. The controller's entry point (task `controller`).
-    #[allow(dead_code)]
-    pub fn set_state(&self, state: UiState) {
-        self.model.borrow_mut().state = state;
-        self.render();
     }
 
     /// Pushes the model into every open window and the tray.
@@ -314,11 +310,13 @@ impl App {
             return;
         };
         self.model.borrow_mut().ui_scale = k;
-        let path = config::config_path();
-        let mut cfg = Config::load(&path);
-        cfg.ui_scale = k;
-        if let Err(e) = cfg.save(&path) {
-            log(&format!("Size of Raasta: not saved ({e})"));
+        if !self.save_ui_scale(k) {
+            let path = config::config_path();
+            let mut cfg = Config::load(&path);
+            cfg.ui_scale = k;
+            if let Err(e) = cfg.save(&path) {
+                log(&format!("Size of Raasta: not saved ({e})"));
+            }
         }
         let (main, prefs) = (self.main.borrow().is_some(), self.prefs.borrow().is_some());
         let (main_w, prefs_w) = (self.main.borrow_mut().take(), self.prefs.borrow_mut().take());
@@ -370,9 +368,20 @@ impl App {
         }
     }
 
-    /// The controller's seam. For now: log, and move the sample model so the screens can be reached.
+    /// Closes the + Add tile's input after a site was added.
+    pub fn close_add_input(&self) {
+        if let Some(ui) = self.prefs.borrow().as_ref() {
+            ui.global::<PrefsData>().set_adding(false);
+        }
+    }
+
+    /// Every user intent goes to the controller; on the `--ui-state` path it moves the sample model instead.
     pub fn on_action(self: &Rc<Self>, action: Action) {
         log(&format!("Action: {action:?}"));
+        if self.ctl.borrow().is_some() {
+            self.act(action);
+            return;
+        }
         let mut m = self.model.borrow_mut();
         match action {
             Action::Connect | Action::StopForeign => {
@@ -442,9 +451,7 @@ impl App {
                         checking: true,
                     });
                     drop(m);
-                    if let Some(ui) = self.prefs.borrow().as_ref() {
-                        ui.global::<PrefsData>().set_adding(false);
-                    }
+                    self.close_add_input();
                     self.render();
                     return;
                 }
@@ -466,7 +473,8 @@ impl App {
                         if except { &mut m.sites_except } else { &mut m.sites_only }.push(d);
                     }
                     Err(AddError::IsTestSite) => {
-                        m.sites_note = "This is one of your test sites. Remove it there first.".into()
+                        m.sites_note = "This is one of your test sites. Remove it there first.".into();
+                        m.sites_note_error = true;
                     }
                     Err(_) => {}
                 }
