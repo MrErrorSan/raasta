@@ -12,19 +12,19 @@ todos:
     wave: 1
   - id: engine-files
     content: data/pinned.toml for the zapret2 v1.0.8 archive and its files; download via System32 curl.exe, unpack via System32 tar.exe, SHA-256 check. Settles Q1. Covers A2.
-    status: pending
+    status: completed
     wave: 2
   - id: catalogue
     content: tools/import_catalogue.py turns zapret2-gui 78bc61e's winws2 strategies into data/strategies.toml, plus the PTCL group; vendor the lists and blobs; catalogue.rs loads, fills placeholders, validates. Settles Q2. Covers A3, A12.
-    status: pending
+    status: completed
     wave: 2
   - id: scan
-    content: Port Sluis probe.rs (curl outcome, Through on any HTTP code) and write the ranking runner against the Engine and Prober traits. Covers A6, A7.
-    status: pending
+    content: "Write the curl prober (outcome mapping, Through on any HTTP code) from the plan's pinned probe mapping, and the ranking runner against the Engine and Prober traits. Covers A6, A7. (Changed 2026-12-13, owner: written from this plan, not ported from Sluis.)"
+    status: completed
     wave: 2
   - id: shell
     content: Copy thinkvision-control's app shell (main, tray, instance, efficiency, theme and controls, build.rs, icons) into raasta-app with the monitor code removed; the fixed main window and the resizable Preferences window from specs/ui/UI-SPEC.md, driven by a stub state so every UI-SPEC state can be shown, both freed on close; app scale spike (Q5). Covers A10 (shell part), A15, A17, A18, A20.
-    status: pending
+    status: completed
     wave: 2
   - id: winws
     content: raasta-engine winws.rs (spawn winws2 on a kill-on-close Job Object, early-exit check, foreign winws/winws2 detection) and sites.rs (write the one site file the mode needs). Covers A1, A4, A9, A13, A14.
@@ -402,7 +402,11 @@ Report each acceptance line as done, not done, or changed, with its evidence.
 
 ## Open questions
 
-- **Q5 (A20): how to apply the app scale.** Findings from the Slint 1.18.1 source:
+- **Q5 (A20): settled 2026-12-13 by the spike: the guaranteed path.** On the live path, the
+  software renderer panics, because its buffer doesn't follow the new size (`lib.rs:591`).
+  Apply saves `ui_scale`, drops the open windows, sets `SLINT_SCALE_FACTOR` = DPI × scale
+  and recreates them. The engine keeps running. Original findings from the Slint 1.18.1
+  source:
   - The winit backend reads `SLINT_SCALE_FACTOR` **each time a window is created**
     (`i-slint-backend-winit-1.18.1/winitwindowadapter.rs:602`). The value is absolute:
     it replaces the monitor DPI instead of multiplying it.
@@ -422,8 +426,8 @@ Report each acceptance line as done, not done, or changed, with its evidence.
 
 - **D9 (owner, before 0.0.2):** bundle the pinned zapret2 files in the installer, or
   keep the first-run download (winget policy 1.2.1). 0.0.1 keeps the download (A2).
-- **Q1** `cygwin1.dll` need, answered in `engine-files`.
-- **Q2** kinlay0 `--blob` handling in the import, answered in `catalogue`.
+- ~~Q1~~ settled 2026-12-13: `cygwin1.dll` is needed and pinned.
+- ~~Q2~~ settled 2026-12-13: explicit `--blob=` arguments (see spec A3).
 - **Q3** tvc's window-open RAM, answered in `measure-verify`.
 - **Q4** ranking time, answered at the first real ranking. If it takes much over 8
   minutes, add "quick re-rank" (top 10 plus PTCL).

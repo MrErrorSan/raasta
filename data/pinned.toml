@@ -1,0 +1,55 @@
+# zapret2 v1.0.8 (A2). Every file Raasta runs is listed here with its SHA-256; nothing else is unpacked.
+url = "https://github.com/bol-van/zapret2/releases/download/v1.0.8/zapret2-v1.0.8.zip"
+size = 9956238
+sha256 = "f2b84934a72536ec0ab4fdf71881a7d596ba67aef3f241dc8c9bc6260e534dd2"
+
+[[file]]
+src = "zapret2-v1.0.8/binaries/windows-x86_64/winws2.exe"
+dest = "bin/winws2.exe"
+sha256 = "9118b6b67c9f666f22c86f79323937b8f0d79f4358f1eec96f6c00cbdd61bed6"
+
+[[file]]
+src = "zapret2-v1.0.8/binaries/windows-x86_64/WinDivert.dll"
+dest = "bin/WinDivert.dll"
+sha256 = "16abd6a029e65557c6a309bea7b13bf81fff4e193567582e1cddbf6719f323e0"
+
+[[file]]
+src = "zapret2-v1.0.8/binaries/windows-x86_64/WinDivert64.sys"
+dest = "bin/WinDivert64.sys"
+sha256 = "8da085332782708d8767bcace5327a6ec7283c17cfb85e40b03cd2323a90ddc2"
+
+# winws2.exe imports cygwin1.dll and won't load without it (Q1).
+[[file]]
+src = "zapret2-v1.0.8/binaries/windows-x86_64/cygwin1.dll"
+dest = "bin/cygwin1.dll"
+sha256 = "103104a52e5293ce418944725df19e2bf81ad9269b9a120d71d39028e821499b"
+
+[[file]]
+src = "zapret2-v1.0.8/lua/zapret-antidpi.lua"
+dest = "lua/zapret-antidpi.lua"
+sha256 = "ff6165a12d37915a98caef6462fe5bdd0138e567e447d1f65e33b5bb4e398424"
+
+[[file]]
+src = "zapret2-v1.0.8/lua/zapret-auto.lua"
+dest = "lua/zapret-auto.lua"
+sha256 = "030eb5e592438f47bc22d8f425f000f193649f80078aaebeb4e2f91622e9f4c6"
+
+[[file]]
+src = "zapret2-v1.0.8/lua/zapret-lib.lua"
+dest = "lua/zapret-lib.lua"
+sha256 = "79046853613128d8fcba19921a90ec91187f877ead6b893b155c1d7f7804e74e"
+
+[[file]]
+src = "zapret2-v1.0.8/lua/zapret-obfs.lua"
+dest = "lua/zapret-obfs.lua"
+sha256 = "a6a3808d1dd21977aeae34603289b46e09dd8ebc4aef31ba6544224faaa2444b"
+
+[[file]]
+src = "zapret2-v1.0.8/lua/zapret-pcap.lua"
+dest = "lua/zapret-pcap.lua"
+sha256 = "6866c37c92fbc62075accf94228da48af618c7f416edc682eba99b2196e05f45"
+
+[[file]]
+src = "zapret2-v1.0.8/lua/zapret-tests.lua"
+dest = "lua/zapret-tests.lua"
+sha256 = "82664cb50a751a531b63dce094ac03de5045b16b489e726ff32a9a1034811459"

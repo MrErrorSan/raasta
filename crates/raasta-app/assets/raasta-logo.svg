@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 32 32">
+  <title>Raasta</title>
+  <defs><clipPath id="tile"><rect x="1" y="1" width="30" height="30" rx="8"/></clipPath></defs>
+  <rect x="1" y="1" width="30" height="30" rx="8" fill="#c8324b"/>
+  <g clip-path="url(#tile)">
+    <path d="M11 31C11 21 21 21 21 13C21 8 17 6 16 1" fill="none" stroke="#fff" stroke-width="7"/>
+    <path d="M11 31C11 21 21 21 21 13C21 8 17 6 16 1" fill="none" stroke="#c8324b" stroke-width="1.4" stroke-dasharray="2.4 2.2"/>
+  </g>
+</svg>

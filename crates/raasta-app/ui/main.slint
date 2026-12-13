@@ -1,0 +1,262 @@
+// The main window (UI-SPEC "Main window"): a fixed 360×520 (compact 360×420) window with its own title bar, the
+// giant round button at a fixed position, the state, one line, an optional thin bar, and one message slot.
+import { Palette } from "std-widgets.slint";
+import { Theme, Icons, Icon, Logo } from "theme.slint";
+import { Look, Front, Dialog } from "types.slint";
+import { InfoBar, DialogOverlay, FocusRing } from "controls.slint";
+
+component Caption inherits Rectangle {
+    in property <string> icon;
+    in property <string> label;
+    in property <bool> close;
+    callback clicked;
+    width: 46px;
+    background: ta.has-hover ? (root.close ? #c42b1c : Theme.subtle-hover) : transparent;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.clicked(); }
+    Icon {
+        commands: root.icon;
+        size: 14px;
+        weight: 1;
+        stroke: ta.has-hover && root.close ? #ffffff : Theme.text;
+    }
+    ta := TouchArea { clicked => { root.clicked(); } }
+}
+
+component BigButton inherits Rectangle {
+    in property <Look> look;
+    in property <string> label;
+    in property <bool> compact;
+    callback clicked;
+    property <bool> on: root.look == Look.on;
+    property <bool> busy: root.look == Look.busy || root.look == Look.busydis;
+    property <bool> enabled: root.look == Look.off || root.look == Look.on || root.look == Look.busy;
+    property <brush> fg: root.on ? Theme.on-accent : root.busy ? Theme.accent : root.enabled ? Theme.text-secondary : Theme.text-disabled;
+    forward-focus: fs;
+    width: root.compact ? 124px : 168px;
+    height: self.width;
+    border-radius: self.width / 2;
+    border-width: root.busy ? 3px : root.on ? 0px : 1px;
+    border-color: root.busy ? Theme.accent : Theme.control-stroke;
+    background: root.on ? (ta.has-hover ? Theme.accent.brighter(6%) : Theme.accent)
+              : ta.has-hover && root.enabled && !root.busy ? Theme.card-bg-secondary : Theme.card-bg;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
+    ta := TouchArea {
+        enabled: root.enabled;
+        clicked => { root.clicked(); }
+    }
+    fs := FocusScope {
+        x: 0;
+        width: 0;
+        enabled: root.enabled;
+        key-pressed(e) => {
+            if e.text == Key.Space || e.text == Key.Return { root.clicked(); return accept; }
+            reject
+        }
+    }
+    VerticalLayout {
+        alignment: center;
+        spacing: root.compact ? 2px : 6px;
+        HorizontalLayout {
+            alignment: center;
+            Icon {
+                commands: Icons.power;
+                size: root.compact ? 36px : 44px;
+                weight: 1.4;
+                stroke: root.fg;
+            }
+        }
+        Text {
+            text: root.label;
+            font-size: root.compact ? 13px : 14px;
+            font-weight: 600;
+            color: root.fg;
+            horizontal-alignment: center;
+            accessible-role: none;
+        }
+    }
+    if fs.has-focus: FocusRing {
+        x: -5px;
+        y: -5px;
+        width: parent.width + 10px;
+        height: parent.height + 10px;
+        border-radius: self.width / 2;
+    }
+}
+
+// A thin bar: `progress` 0..1, or a sliding segment when `indeterminate`.
+component ThinBar inherits Rectangle {
+    in property <float> progress;
+    in property <bool> indeterminate;
+    width: 200px;
+    height: 3px;
+    clip: true;
+    Rectangle {
+        y: 1px;
+        height: 1px;
+        background: Theme.text-secondary;
+        opacity: 0.5;
+    }
+    Rectangle {
+        x: root.indeterminate ? (Math.mod(animation-tick() / 1600ms, 1) * 1.3 - 0.3) * root.width : 0px;
+        width: root.indeterminate ? root.width * 0.3 : root.width * clamp(root.progress, 0, 1);
+        border-radius: 1.5px;
+        background: Theme.accent;
+    }
+}
+
+export component MainWindow inherits Window {
+    in property <int> forced-scheme: 0;    // 0 = follow Windows, 1 = dark, 2 = light (developer flags)
+    in property <bool> compact;
+    in property <float> scale: 1;
+    in property <Front> front;
+    in-out property <Dialog> dialog;
+    callback button-pressed();
+    callback action(string);              // a message button: its action id
+    callback dialog-result(string, bool); // the dialog's action, confirmed
+    callback open-preferences();
+    callback minimize();
+    callback close-window();
+    callback drag();
+
+    changed forced-scheme => {
+        if root.forced-scheme == 1 { Palette.color-scheme = ColorScheme.dark; }
+        else if root.forced-scheme == 2 { Palette.color-scheme = ColorScheme.light; }
+    }
+    init => { Theme.scale = root.scale; }
+    changed scale => { Theme.scale = root.scale; }
+
+    title: "Raasta";
+    icon: @image-url("logo-32.png");
+    no-frame: true;
+    preferred-width: 360px;
+    preferred-height: root.compact ? 420px : 520px;
+    min-width: 360px;
+    max-width: 360px;
+    min-height: root.compact ? 420px : 520px;
+    max-height: root.compact ? 420px : 520px;
+    background: Theme.window-bg;
+    default-font-family: "Segoe UI Variable Text";
+    default-font-size: 14px;
+
+    VerticalLayout {
+        // Title bar: logo, "Raasta", ≡, minimize, close. Dragging the empty part moves the window.
+        Rectangle {
+            height: 40px;
+            TouchArea {
+                pointer-event(e) => {
+                    if e.kind == PointerEventKind.down && e.button == PointerEventButton.left { root.drag(); }
+                }
+            }
+            HorizontalLayout {
+                padding-left: 14px;
+                spacing: 10px;
+                VerticalLayout {
+                    alignment: center;
+                    Logo { width: 20px; height: 20px; }
+                }
+                Text {
+                    text: "Raasta";
+                    font-size: 14px;
+                    font-weight: 600;
+                    color: Theme.text;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+                HorizontalLayout {
+                    spacing: 0px;
+                    padding-right: 2px;
+                    VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: 40px;
+                            height: 32px;
+                            border-radius: 4px;
+                            background: menu.pressed ? Theme.subtle-pressed : menu.has-hover ? Theme.subtle-hover : transparent;
+                            accessible-role: button;
+                            accessible-label: "Open Preferences";
+                            accessible-action-default => { root.open-preferences(); }
+                            Icon { commands: Icons.menu; size: 18px; }
+                            menu := TouchArea { clicked => { root.open-preferences(); } }
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 0px;
+                    Caption {
+                        icon: Icons.min;
+                        label: "Minimize";
+                        clicked => { root.minimize(); }
+                    }
+                    Caption {
+                        icon: Icons.x;
+                        label: "Close";
+                        close: true;
+                        clicked => { root.close-window(); }
+                    }
+                }
+            }
+        }
+
+        VerticalLayout {
+            padding-left: 20px;
+            padding-right: 20px;
+            padding-bottom: 20px;
+            padding-top: root.compact ? 10px : 28px;
+            alignment: start;
+            HorizontalLayout {
+                alignment: center;
+                BigButton {
+                    look: root.front.look;
+                    label: root.front.label;
+                    compact: root.compact;
+                    clicked => { root.button-pressed(); }
+                }
+            }
+            Rectangle { height: root.compact ? 12px : 20px; }
+            Text {
+                text: root.front.state;
+                font-size: 20px;
+                font-weight: 600;
+                color: Theme.text;
+                horizontal-alignment: center;
+                accessible-live-region: polite;
+            }
+            if root.front.line != "": Text {
+                text: root.front.line;
+                font-size: 14px;
+                color: Theme.text-secondary;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+            }
+            if root.front.progress >= 0 || root.front.indeterminate: HorizontalLayout {
+                alignment: center;
+                padding-top: 10px;
+                ThinBar {
+                    progress: root.front.progress;
+                    indeterminate: root.front.indeterminate;
+                }
+            }
+            if root.front.message.shown: VerticalLayout {
+                padding-top: root.compact ? 12px : 16px;
+                InfoBar {
+                    data: root.front.message;
+                    compact: root.compact;
+                    action(a) => { root.action(a); }
+                }
+            }
+        }
+    }
+
+    if root.dialog.shown: DialogOverlay {
+        data: root.dialog;
+        result(ok) => {
+            root.dialog.shown = false;
+            root.dialog-result(root.dialog.action, ok);
+        }
+    }
+}

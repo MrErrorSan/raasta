@@ -1,0 +1,89 @@
+// The data contract between Rust (src/view.rs) and the windows. Rust writes every string; the UI lays them out.
+
+// The giant button's looks (UI-SPEC "Button looks").
+export enum Look { off, on, busy, busydis, dis }
+
+// A message's kind; `none` shows its buttons only (Not set up).
+export enum Kind { none, info, warning, error }
+
+// One message slot. `primary` is the accent button; each button sends its action to Rust. `link` expands `more`.
+// `step` 1–3 shows the first-start step list with that step current; 0 hides it.
+export struct Message {
+    shown: bool,
+    kind: Kind,
+    title: string,
+    text: string,
+    primary: string,
+    primary-action: string,
+    primary-enabled: bool,
+    secondary: string,
+    secondary-action: string,
+    link: string,
+    more: string,
+    step: int,
+}
+
+export struct Front {
+    state: string,
+    line: string,
+    look: Look,
+    label: string,
+    progress: float,        // 0..1; < 0 hides the bar
+    indeterminate: bool,
+    message: Message,
+}
+
+export struct Dialog {
+    shown: bool,
+    title: string,
+    text: string,
+    primary: string,
+    action: string,
+}
+
+// Tones: 0 neutral, 1 fast, 2 a little slow, 3 slow or blocked, 4 disabled (Theme.tone).
+export struct Using {
+    label: string,
+    name: string,
+    bars: int,
+    tone: int,
+    words: string,
+    pinned: bool,
+}
+
+// A test-site tile. `mark`: "dot" (filled, mark-tone), "hollow", "blocked" (red ✕), "checking", "idle".
+// The result is `text` in `text-tone`, then `ms` in `ms-tone`, then the Find link when `link`.
+export struct Tile {
+    name: string,
+    domain: string,
+    mark: string,
+    mark-tone: int,
+    text: string,
+    text-tone: int,
+    ms: string,
+    ms-tone: int,
+    link: bool,
+}
+
+// One row of Choose ▾, in rank order: passing rows first. `heading` is set on the first row of each group.
+export struct MethodRow {
+    heading: string,
+    name: string,
+    detail: string,
+    tone: int,
+    bars: int,
+    pinned: bool,
+    selected: bool,
+}
+
+export struct SiteRow {
+    domain: string,
+    note: string,
+    note-tone: int,
+    auto: bool,
+}
+
+export struct Choice {
+    text: string,
+    enabled: bool,
+}

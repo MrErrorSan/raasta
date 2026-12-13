@@ -1,0 +1,33 @@
+// The tray icon and its menu (UI-SPEC "Tray"). Slint's built-in tray (feature `system-tray`): left click opens the
+// window, right click shows the menu.
+import { Palette } from "std-widgets.slint";
+
+export component Tray inherits SystemTrayIcon {
+    // Rust adds the state badge and sets `image` (src/tray.rs).
+    out property <image> logo: @image-url("logo-32.png");
+    out property <brush> accent: Palette.accent-background;
+    out property <brush> on-accent: Palette.accent-foreground;
+    in property <image> image: root.logo;
+    in property <string> tip: "Raasta";
+    in property <string> action: "Connect";     // "Connect" or "Disconnect"
+    in property <string> reason;                // why the action is unavailable; "" = available
+    callback open();
+    callback act();
+    callback quit();
+
+    icon: root.image;
+    tooltip: root.tip;
+    title: "Raasta";
+    clicked => { root.open(); }
+
+    Menu {
+        MenuItem {
+            title: root.reason == "" ? root.action : root.action + " (" + root.reason + ")";
+            enabled: root.reason == "";
+            activated => { root.act(); }
+        }
+        MenuItem { title: "Open Raasta"; activated => { root.open(); } }
+        MenuSeparator { }
+        MenuItem { title: "Quit"; activated => { root.quit(); } }
+    }
+}

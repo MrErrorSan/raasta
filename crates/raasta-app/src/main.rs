@@ -1,3 +1,88 @@
-//! Raasta's tray app. Task `shell` replaces this.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+//! Raasta: a tray app that runs zapret2 with the method that ranked best on your own sites.
+//!
+//! Flags: `--tray` starts without the window (Start with Windows); `--ui-state <name>` starts in any UI-SPEC state
+//! with sample data (`view::UiState::NAMES`; for the UI audit, in every build); `--prefs` also opens Preferences;
+//! `--dark` / `--light` force a theme.
+slint::include_modules!();
 
-fn main() {}
+mod app;
+mod platform;
+mod tray;
+mod view;
+
+use raasta_core::config::{self, Config};
+use slint::winit_030::winit::window::{Theme, WindowAttributes};
+
+fn main() -> Result<(), slint::PlatformError> {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let has = |f: &str| args.iter().any(|a| a == f);
+    let scheme = if has("--dark") {
+        1
+    } else if has("--light") {
+        2
+    } else {
+        0
+    };
+    let ui_state = args
+        .iter()
+        .position(|a| a == "--ui-state")
+        .and_then(|i| args.get(i + 1));
+    let state = match ui_state {
+        Some(name) => match view::UiState::from_name(name) {
+            Some(s) => s,
+            None => {
+                app::log(&format!("--ui-state: one of {}", view::UiState::NAMES.join(", ")));
+                std::process::exit(2);
+            }
+        },
+        None => view::UiState::Off,
+    };
+
+    platform::dpi_aware();
+    let listener = match platform::instance::start() {
+        platform::instance::Start::Forwarded => return Ok(()),
+        platform::instance::Start::Primary(l) => l,
+    };
+    select_backend(scheme)?;
+
+    let mut model = view::sample(state);
+    model.ui_scale = Config::load(&config::config_path()).ui_scale;
+    let app = app::App::new(model, scheme);
+    app::install(app.clone());
+    listener.listen(|| {
+        let _ = slint::invoke_from_event_loop(|| app::with(|a| a.show_main()));
+    });
+    app.start_tray();
+    if has("--tray") {
+        platform::efficiency::set_window_visible(false);
+    } else {
+        app.show_main();
+    }
+    if has("--prefs") {
+        app.show_prefs(false);
+    }
+    drop(app);
+
+    slint::run_event_loop_until_quit()?;
+    app::uninstall();
+    Ok(())
+}
+
+/// The forced theme (developer flags) for every window.
+fn select_backend(scheme: i32) -> Result<(), slint::PlatformError> {
+    let theme = match scheme {
+        1 => Some(Theme::Dark),
+        2 => Some(Theme::Light),
+        _ => None,
+    };
+    slint::BackendSelector::new()
+        .with_winit_window_attributes_hook(move |attrs: WindowAttributes| {
+            if theme.is_some() {
+                attrs.with_theme(theme)
+            } else {
+                attrs
+            }
+        })
+        .select()
+}

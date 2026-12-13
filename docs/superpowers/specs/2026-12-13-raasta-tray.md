@@ -117,10 +117,12 @@ you visit. It defeats blocks based on the site name (DPI). IP blocks are out of 
   (Owner, 2026-12-13.)
 - **A2 Setup.** On first run it downloads the pinned zapret2 v1.0.8 release archive
   into `%ProgramData%\Raasta\engine\`, checks the archive and every extracted file
-  (`winws2.exe`, `WinDivert.dll`, `WinDivert64.sys`, `cygwin1.dll` if present, `lua/*`)
+  (`winws2.exe`, `WinDivert.dll`, `WinDivert64.sys`, `cygwin1.dll`, `lua/*`; Q1 settled
+  2026-12-13: `winws2.exe` imports `cygwin1.dll` and won't load without it)
   against `data/pinned.toml`, and refuses on any mismatch.
   It says plainly that WinDivert is a kernel driver **before** the download starts.
-  Vendored blobs and lists ship inside the app. Failures each get their own message
+  Vendored blobs ship inside the app and are rewritten from the exe before every start (no
+  lists are needed: A14 strips them; changed 2026-12-13). Failures each get their own message
   with Retry:
   - "Couldn't download" (offline, or GitHub unreachable);
   - "Your antivirus removed a file" (with how to allow it);
@@ -130,6 +132,20 @@ you visit. It defeats blocks based on the site name (DPI). IP blocks are out of 
   presets, per D0), each with its engine and arguments, plus a **PTCL** group (A12). Placeholders (`{bin}`, `{lists}`, `{lua}`,
   `{blobs}`, `{game_tcp}`, `{game_udp}`) are filled in at launch. A strategy with an
   unknown placeholder or a missing file is rejected when the catalogue loads.
+  - *Settled at import (2026-12-13):* 33 methods, 26 kinlay0, 2 zapret2 (Ultimate, antidpi)
+    and 5 PTCL.
+  - Eight zapret2-gui Lua presets are left out, because they need zapret2-gui's own Lua code,
+    not data (discord-light, extsplit, firstbyte, ipfrag, sites-light, syndata, tspu-max,
+    yt4k).
+  - kinlay0's game sections are dropped: they were ipset-only, and with the ipset stripped
+    (A14) they'd hit every port from 1024 to 65535. `{game_tcp}`/`{game_udp}` stay supported
+    but unused.
+  - zapret2-gui's builders leave an empty first profile, which matches all traffic and does
+    nothing. The import renames that first `--new` to `--name`, as the original `.bat` files
+    do.
+  - With the hostlists stripped, a profile that used to apply only to YouTube or Discord
+    sites can catch all port-443 traffic ahead of the general one. Ranking measures what
+    runs, so it stays honest.
 - **A4 Test sites** (Preferences, Method card). The sites that ranking and health checks
   open. Defaults: `www.deviantart.com`, `x.com`, `www.youtube.com`, `discord.com`.
   - Each is first checked **without** any bypass and labelled "Blocked" or "Opens
@@ -331,10 +347,13 @@ program running as the user can rewrite.
 
 - **Q1** The zapret2 v1.0.8 release's `binaries/windows-x86_64` has everything
   `winws2` needs (it may need `cygwin1.dll`; zapret2-gui ships one next to it).
-  *Settled by:* plan task `engine-files`.
+  **Settled 2026-12-13:** yes. `winws2.exe` imports `cygwin1.dll`, which is in the archive
+  and pinned.
 - **Q2** Every catalogue strategy can be expressed as engine plus argument list with the
   placeholders above, including kinlay0's `--blob` definitions. *Settled by:* plan task
   `catalogue`, with a test that every entry loads and every referenced file exists.
+  **Settled 2026-12-13:** yes. kinlay0's `blobs.lua` is replaced by explicit
+  `--blob=<name>:@{blobs}/<file>.bin` arguments, one for each blob the strategy uses.
 - **Q3** thinkvision-control's window-open RAM, for D1. *Settled by:* measuring it once
   with `scripts/measure-ram.ps1`.
 - **Q4** Ranking 40 or so strategies takes about 5–8 minutes with a 6 s probe timeout
