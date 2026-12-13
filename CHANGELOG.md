@@ -4,7 +4,8 @@ One line per release. The full notes are in [docs/releases/](docs/releases/). Ve
 follow [SemVer](https://semver.org/), from `[workspace.package] version` in
 `Cargo.toml`.
 
-## Unreleased
+## 0.0.1
 
-- The design is settled: the spec, the approved UI, the brand, and the release plan.
-  0.0.1 will be the first test build.
+- First test build: Connect from the window or tray, ranking on your own test sites,
+  automatic switching, site lists, start with Windows, and an offline installer that
+  carries the engine. [Notes](docs/releases/0.0.1.md)

@@ -48,7 +48,7 @@ todos:
     wave: 5
   - id: release
     content: scripts/make-windows-setup.ps1 (runs scripts/fetch-engine.ps1 first, which puts the pinned engine files in build/engine for the installer; D9 bundle, 2026-12-14) and .github/workflows/release.yml from tvc (Inno via choco, cargo-about notices, tag = Cargo version check, SHA256SUMS, draft pre-release from docs/releases/<version>.md); CHANGELOG.md; ship 0.0.1 as the test release. Covers A21, A23.
-    status: pending
+    status: in_progress
     wave: 6
   - id: winget
     content: "0.0.2 only, after 0.0.1 is tested (D10): the D9 decision applied, the .iss checked against A24, PRIVACY.md, the winget manifest validated with winget validate and installed silently in Windows Sandbox, the 0.0.2 submission with wingetcreate new, then the update job in release.yml. Covers A24."
