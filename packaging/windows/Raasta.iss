@@ -68,11 +68,40 @@ Filename: "{sys}\taskkill.exe"; Parameters: "/F /IM {#AppExe}"; Flags: runhidden
 Filename: "{sys}\schtasks.exe"; Parameters: "/Delete /F /TN Raasta"; Flags: runhidden; RunOnceId: "DeleteTask"
 
 [Code]
+// The WinDivert driver stays loaded after the engine exits and locks WinDivert64.sys, which made an upgrade roll back
+// (A9). Before any file is touched: end Raasta (its engine dies with it), then unload the driver if it is Raasta's copy.
+procedure StopRaasta;
+var
+  ImagePath: String;
+  Code, I: Integer;
+begin
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM {#AppExe}', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  if RegQueryStringValue(HKLM, 'SYSTEM\CurrentControlSet\Services\WinDivert', 'ImagePath', ImagePath)
+     and (Pos(Lowercase(ExpandConstant('{commonappdata}\Raasta\')), Lowercase(ImagePath)) > 0) then
+  begin
+    Exec(ExpandConstant('{sys}\sc.exe'), 'stop WinDivert', '', SW_HIDE, ewWaitUntilTerminated, Code);
+    for I := 1 to 30 do
+    begin
+      if not RegKeyExists(HKLM, 'SYSTEM\CurrentControlSet\Services\WinDivert') then
+        Break;
+      Sleep(100);
+    end;
+  end;
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  StopRaasta;
+  Result := '';
+end;
+
 // Settings, ranking results and any engine files the app wrote. Kept unless the user says yes; a silent uninstall keeps them.
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   Data: String;
 begin
+  if CurUninstallStep = usUninstall then
+    StopRaasta;
   if CurUninstallStep <> usPostUninstall then
     Exit;
   Data := ExpandConstant('{commonappdata}\Raasta');

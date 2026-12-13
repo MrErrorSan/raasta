@@ -232,6 +232,10 @@ you visit. It defeats blocks based on the site name (DPI). IP blocks are out of 
 - **A9 Engine lifetime.** Engines run on a kill-on-close Job Object. Quit, Disconnect,
   a crash or ending the process in Task Manager leaves no `winws`/`winws2` running
   (`tasklist`).
+  Quit also unloads the WinDivert driver when it is Raasta's copy, and the installer and
+  uninstaller do the same before they touch any file (added 2026-12-14: the driver stays
+  loaded after its last user exits and locks `WinDivert64.sys`, which made an upgrade roll
+  back in the 0.0.1 install test). Another app's WinDivert is left alone.
 - **A10 Tray and window.** The tray icon shows Off, Connected or Trouble. Its menu has
   Connect/Disconnect, Open and Quit. Closing the window keeps the app in the
   tray **and frees the window's memory** (no hidden window kept alive). A second launch
@@ -467,3 +471,7 @@ program running as the user can rewrite.
   the downloading one is the kind winget's policy 1.2.1 bars, and two builds cost more than
   the 1.3 MB they save. A2 now treats the download as the repair path; the app needed no
   change, since it already checks the files before downloading.
+- 2026-12-14: 0.0.1 install test found two bugs, both fixed before the release was
+  replaced. The data folder's files became unreadable after the first start (plan,
+  `secure_data_dir`), and the WinDivert driver stayed loaded after Quit, blocking upgrades
+  and uninstall (A9).

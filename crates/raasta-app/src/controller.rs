@@ -517,6 +517,7 @@ impl App {
                 if let Some(e) = self.ctl().engine.as_mut() {
                     e.stop();
                 }
+                raasta_engine::unload_driver(&config::engine_dir());
                 let _ = slint::quit_event_loop();
             }
         }
