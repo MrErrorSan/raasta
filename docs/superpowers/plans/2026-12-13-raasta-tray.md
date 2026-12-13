@@ -4,11 +4,11 @@ overview: A Rust + Slint tray app built on thinkvision-control's shell. It runs 
 todos:
   - id: skeleton
     content: Workspace, crates, release profile, toolchain, licence files; pin the shared types and traits in raasta-core. Blocks everything.
-    status: pending
+    status: completed
     wave: 1
   - id: ci
     content: .github/workflows/ci.yml from tvc (windows-latest; fmt --check, test, clippy -D warnings, release build with the 12 MB exe check) and .gitattributes. Runs on every push to dev and every PR. Covers A22.
-    status: pending
+    status: completed
     wave: 1
   - id: engine-files
     content: data/pinned.toml for the zapret2 v1.0.8 archive and its files; download via System32 curl.exe, unpack via System32 tar.exe, SHA-256 check. Settles Q1. Covers A2.
