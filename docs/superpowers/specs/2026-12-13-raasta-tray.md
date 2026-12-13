@@ -40,7 +40,7 @@ Raasta keeps its strategies and fixes those three.
 | D6 | Engine lifetime | Engines are children on a Job Object with kill-on-close, so ending Raasta in any way (Quit, crash, Task Manager) ends the engine and traffic goes direct | A detached service (zapret2-gui's behaviour, the cause of the Task Manager bug) |
 | D7 | Branches | **`main` holds released code only; all development happens on `dev`** (owner, 2026-12-13). A release is a pull request from `dev` into `main`, then a tag `vX.Y.Z` on `main` | Trunk-only `main` |
 | D8 | Distribution | thinkvision-control's path: an Inno Setup installer built by GitHub Actions on the tag, attached to the GitHub release with `SHA256SUMS.txt`, then winget as `MrErrorSan.Raasta` (like `MrErrorSan.ThinkVisionControl`, winget-pkgs PR #447030). Unlike tvc, later winget updates are automated (tvc's 0.0.8 manifest was never submitted) | Microsoft Store; Scoop only |
-| D9 | Engine files vs winget | **OPEN, the owner decides before 0.0.2.** winget policy 1.2.1 bars downloading code that changes behaviour. A2 downloads zapret2/WinDivert at first run, pinned by SHA-256. The choice is to keep the download and disclose it, or to bundle the pinned files in the installer | — |
+| D9 | Engine files vs winget | **Bundle** (owner, 2026-12-14). One installer for everyone, GitHub and winget alike: it carries the pinned engine files (A2) and puts them in `%ProgramData%\Raasta\engine\`, so setup works offline and the winget package downloads nothing (winget policy 1.2.1 bars downloading code that changes behaviour). The app's download stays only as the repair path, when files are missing or damaged. Cost: the installer grows from about 4.0 to 5.4 MB | Two installers (a small one that downloads at first run, plus an offline one): two builds, two checksums and twice the testing to save 1.3 MB; and the small one is the kind winget's policy bars. Download-only, disclosed: same policy risk |
 | D10 | Release order | **Development first, submission second** (owner, 2026-12-13). `0.0.1` is the test release: it proves the app and the release pipeline, with no winget work required. `0.0.2` makes the winget fixes (A24, D9), and only when they're all in is `0.0.2` submitted to winget. winget checks never block development work before then | Making winget rules a gate from the first commit |
 
 ## Intent
@@ -116,12 +116,16 @@ you visit. It defeats blocks based on the site name (DPI). IP blocks are out of 
     change on an open window, Apply may become instant (plan Q5).
 
   (Owner, 2026-12-13.)
-- **A2 Setup.** On first run it downloads the pinned zapret2 v1.0.8 release archive
-  into `%ProgramData%\Raasta\engine\`, checks the archive and every extracted file
+- **A2 Setup.** The installer puts the pinned zapret2 v1.0.8 engine files in
+  `%ProgramData%\Raasta\engine\` (D9, changed 2026-12-14). On first run the app checks
+  them and skips the download when they all match. When any is missing or doesn't match,
+  it downloads the pinned release archive
+  into the same folder, checks the archive and every extracted file
   (`winws2.exe`, `WinDivert.dll`, `WinDivert64.sys`, `cygwin1.dll`, `lua/*`; Q1 settled
   2026-12-13: `winws2.exe` imports `cygwin1.dll` and won't load without it)
   against `data/pinned.toml`, and refuses on any mismatch.
-  It says plainly that WinDivert is a kernel driver **before** the download starts.
+  It says plainly that WinDivert is a kernel driver **before** the first start, whether or
+  not anything is downloaded.
   Vendored blobs ship inside the app and are rewritten from the exe before every start (no
   lists are needed: A14 strips them; changed 2026-12-13). Failures each get their own message
   with Retry:
@@ -340,7 +344,7 @@ written out in [ui/UI-SPEC.md](ui/UI-SPEC.md): build from that.** The design his
 - `%ProgramData%\Raasta\config.toml`: test_sites, mode (`all_except` | `only`), sites_except, sites_only, fallback,
   check_minutes, pinned, start_with_windows, was_connected, ui_scale.
 - `%ProgramData%\Raasta\state.toml`: ranking results (A8).
-- `%ProgramData%\Raasta\engine\`: downloaded and verified engine files, plus the lists
+- `%ProgramData%\Raasta\engine\`: verified engine files (from the installer, or downloaded), plus the lists
   folder (`list-general-user.txt` is written by the app).
 
 ProgramData, not AppData: an elevated app shouldn't load arguments from a folder any
@@ -371,7 +375,8 @@ program running as the user can rewrite.
   - `main` is releases only and `dev` is development (D7).
   - Development comes before submission (D10). `0.0.1` is the test release, `0.0.2`
     holds the winget fixes and is the version submitted.
-  - D9 (bundle the engine or download it) is left open until 0.0.2.
+  - D9 (bundle the engine or download it) is left open until 0.0.2 (settled 2026-12-14:
+    bundle).
   - The repo goes public with a clean history.
 
 - 2026-12-13: benchmark measured. thinkvision-control 0.1.0 in the tray: 30.1 MB
@@ -457,3 +462,8 @@ program running as the user can rewrite.
   plan).
 - 2026-12-13: the user approved building it, with ranking on first start and on demand,
   user test sites, the zapret2-gui catalogue, and a PTCL profile. Built in a new session.
+- 2026-12-14: D9 settled (owner): bundle the engine in the one installer. The owner first
+  proposed two installers, winget without the engine and an offline one with it. Not taken:
+  the downloading one is the kind winget's policy 1.2.1 bars, and two builds cost more than
+  the 1.3 MB they save. A2 now treats the download as the repair path; the app needed no
+  change, since it already checks the files before downloading.

@@ -46,8 +46,9 @@ that block you by IP address, or that are blocked in other ways, stay blocked.
   when you open it. "Start with Windows" uses a scheduled task, so there is no prompt at
   sign-in.
 - **The WinDivert network driver.** zapret2 needs it to see your connection's packets.
-  On first run Raasta downloads the official zapret2 release, checks every file
-  against a fixed fingerprint, and tells you before the driver is installed.
+  The setup carries the files from the official zapret2 release, so it works offline.
+  Raasta checks every file against a fixed fingerprint and tells you about the driver
+  before its first start. If a file goes missing, it downloads the same release again.
 
 ## Install
 
@@ -57,8 +58,8 @@ from the Start menu. A winget package (`winget install MrErrorSan.Raasta`) will 
 from 0.0.2.
 
 To remove it, uninstall Raasta from Settings > Apps. The uninstaller stops Raasta,
-removes "Start with Windows", and asks whether to delete your settings and the
-downloaded engine in `%ProgramData%\Raasta`.
+removes "Start with Windows" and the engine files, and asks whether to delete your
+settings in `%ProgramData%\Raasta`.
 
 ## Build from source
 

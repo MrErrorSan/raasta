@@ -5,11 +5,13 @@ Raasta is free software under the [GNU General Public License v3.0 or later](LIC
 The Rust crates Raasta links are listed with their licences in `THIRD-PARTY-NOTICES.txt`,
 which comes with the installer.
 
-## Downloaded on first run, not shipped
+## Shipped in the installer
 
-Raasta's setup step downloads the official zapret2 release
-([`data/pinned.toml`](data/pinned.toml) pins the URL and every file's SHA-256) and unpacks
-these files into `%ProgramData%\Raasta\engine\`:
+These files come unchanged from the official zapret2 release
+([`data/pinned.toml`](data/pinned.toml) pins the URL and every file's SHA-256). The
+installer puts them in `%ProgramData%\Raasta\engine\`; if any goes missing, the app
+downloads the same release again. Their source code is at the links below: zapret2 and
+WinDivert on GitHub, and the Cygwin runtime at <https://cygwin.com/git/>.
 
 | What | Files | Author | Licence |
 |---|---|---|---|

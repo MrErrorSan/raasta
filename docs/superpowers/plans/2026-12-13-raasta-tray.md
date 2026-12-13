@@ -47,7 +47,7 @@ todos:
     status: completed
     wave: 5
   - id: release
-    content: scripts/make-windows-setup.ps1 and .github/workflows/release.yml from tvc (Inno via choco, cargo-about notices, tag = Cargo version check, SHA256SUMS, draft pre-release from docs/releases/<version>.md); CHANGELOG.md; ship 0.0.1 as the test release. Covers A21, A23.
+    content: scripts/make-windows-setup.ps1 (runs scripts/fetch-engine.ps1 first, which puts the pinned engine files in build/engine for the installer; D9 bundle, 2026-12-14) and .github/workflows/release.yml from tvc (Inno via choco, cargo-about notices, tag = Cargo version check, SHA256SUMS, draft pre-release from docs/releases/<version>.md); CHANGELOG.md; ship 0.0.1 as the test release. Covers A21, A23.
     status: pending
     wave: 6
   - id: winget
@@ -138,7 +138,10 @@ presets (D0).
   (`python -I tools/import_catalogue.py <zapret2-gui dir> > data/strategies.toml`).
 - `scripts/measure-ram.ps1`: generalized from the measurement script used on zapret2-gui
   (a process plus its children, working set and private, at set times).
-- `packaging/windows/Raasta.iss`: adapted from `ThinkVisionControl.iss`.
+- `packaging/windows/Raasta.iss`: adapted from `ThinkVisionControl.iss`. It carries the
+  engine files from `build/engine/` into `%ProgramData%\Raasta\engine\` (D9, 2026-12-14).
+- `scripts/fetch-engine.ps1`: downloads the archive `data/pinned.toml` names, checks it
+  and every file against the pinned SHA-256, and lays the files out in `build/engine/`.
 - `ATTRIBUTION.md`, `README.md`.
 
 ## Pinned contracts (land in `skeleton`, before wave 2)
@@ -267,7 +270,8 @@ pub struct RankResult { pub id: String, pub ranked_at: String, pub through: u32,
     with `--ui-state` for each state. One fixer applies its findings, then the same
     auditor re-checks only those items. The owner sees the UI only after this.
 11. **release (0.0.1):** copy tvc's `scripts/make-windows-setup.ps1` (reads
-    `[workspace.package] version`, runs ISCC, writes `build/Raasta-Setup-<version>.exe`)
+    `[workspace.package] version`, runs `scripts/fetch-engine.ps1`, then ISCC, writes
+    `build/Raasta-Setup-<version>.exe`)
     and `.github/workflows/release.yml`. The release workflow has two jobs:
     - Windows: install Inno with choco, run cargo-about 0.9.3 for
       `THIRD-PARTY-NOTICES.txt`, build the setup, and upload it.
@@ -400,7 +404,9 @@ on this PC, with zapret2-gui quit and **its engine ended**
 13. **CI:** the latest `dev` run is green on GitHub (`gh run list --branch dev`).
 14. **0.0.1:** pushing tag `v0.0.1` makes a draft pre-release holding
     `Raasta-Setup-0.0.1.exe` and `SHA256SUMS.txt`. The setup installs and uninstalls,
-    and Add/Remove Programs shows "Raasta", version 0.0.1, by MrErrorSan. (Changed
+    and Add/Remove Programs shows "Raasta", version 0.0.1, by MrErrorSan. Offline after
+    install, the first start shows the driver notice, skips the download and goes to
+    Finding the best method (D9, A2). (Changed
     2026-12-13: the name stays "Raasta" to match winget's PackageName, per A24.)
 15. **0.0.2 (winget):** `winget validate` passes. In Windows Sandbox,
     `winget install --manifest <dir>` installs silently, the app runs, and `winget

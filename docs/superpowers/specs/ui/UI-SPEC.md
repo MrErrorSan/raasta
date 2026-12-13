@@ -101,7 +101,8 @@ button).
    driver · "Raasta uses WinDivert, a free Windows driver, to change how your web
    traffic leaves this PC. Some antivirus apps warn about it. Nothing is downloaded until
    you continue." · **Continue**, **Not now** (Not now goes to *Not set up*).
-2. **Downloading the engine · 3.1 of 9.9 MB** (bar).
+2. **Downloading the engine · 3.1 of 9.9 MB** (bar). Skipped when the engine files the
+   installer put in place all check out (D9, 2026-12-14); the strings don't change.
 3. **Checking the files** (indeterminate bar).
 4. **Finding the best method · 12 of 40 tested** (bar).
 
