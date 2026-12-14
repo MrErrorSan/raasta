@@ -88,7 +88,7 @@ fn main() -> Result<(), slint::PlatformError> {
         app.show_main();
     }
     if has("--prefs") {
-        app.show_prefs(false);
+        app.show_prefs(false, false);
     }
     drop(app);
 

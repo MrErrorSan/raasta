@@ -42,6 +42,7 @@ Raasta keeps its strategies and fixes those three.
 | D8 | Distribution | thinkvision-control's path: an Inno Setup installer built by GitHub Actions on the tag, attached to the GitHub release with `SHA256SUMS.txt`, then winget as `MrErrorSan.Raasta` (like `MrErrorSan.ThinkVisionControl`, winget-pkgs PR #447030). Unlike tvc, later winget updates are automated (tvc's 0.0.8 manifest was never submitted) | Microsoft Store; Scoop only |
 | D9 | Engine files vs winget | **Bundle** (owner, 2026-12-14). One installer for everyone, GitHub and winget alike: it carries the pinned engine files (A2) and puts them in `%ProgramData%\Raasta\engine\`, so setup works offline and the winget package downloads nothing (winget policy 1.2.1 bars downloading code that changes behaviour). The app's download stays only as the repair path, when files are missing or damaged. Cost: the installer grows from about 4.0 to 5.4 MB | Two installers (a small one that downloads at first run, plus an offline one): two builds, two checksums and twice the testing to save 1.3 MB; and the small one is the kind winget's policy bars. Download-only, disclosed: same policy risk |
 | D10 | Release order | **Development first, submission second** (owner, 2026-12-13). `0.0.1` is the test release: it proves the app and the release pipeline, with no winget work required. `0.0.2` makes the winget fixes (A24, D9), and only when they're all in is `0.0.2` submitted to winget. winget checks never block development work before then | Making winget rules a gate from the first commit |
+| D11 | First start and ranking | **Quick start; the full ranking only on request** (owner, 2026-12-14). After the driver notice, Raasta tries methods in catalogue order, PTCL group first, and keeps the first that opens every test site: seconds, not minutes. That method stays until a health check fails, then fallback walks on (A5). The full ranking runs only when the user presses **Find the best method**: the Best method icon button on the main window, or the button in Preferences. The icon button carries an accent **reminder dot** when a search is due (Preferences › General › "Remind me to find the best method", after 15 days by default). Reason: ranking all 33 methods on first start took 5–8 minutes before the user could do anything, and was the first thing a new user saw. Details: [2026-12-14-quick-start.md](2026-12-14-quick-start.md) | Ranking on first start (5–8 minutes, longer on a slow line); a ranking in the background after the quick start (owner: no) |
 
 ## Intent
 
@@ -57,7 +58,8 @@ you visit. It defeats blocks based on the site name (DPI). IP blocks are out of 
 
 - Connect and Disconnect in one click, from the window or the tray.
 - Every zapret2-gui strategy, plus a PTCL profile from our scan, in one catalogue.
-- Rank all of them against the user's test sites on first start, and on "Find the best method".
+- Rank all of them against the user's test sites on "Find the best method". First start
+  keeps the first method that opens every test site instead (D11, changed 2026-12-14).
 - Fallback down the ranked list when health checks fail.
 - RAM within D1. A clean, simple screen.
 
@@ -87,21 +89,25 @@ you visit. It defeats blocks based on the site name (DPI). IP blocks are out of 
   - While connecting, the main window says only "Connecting…", naming no sites.
   - **Connected, but not every test site opens** (a pinned method, or fallback off or
     exhausted):
-    - The state stays *Connected*, with a warning: "Not all your test sites open", and a
-      line naming them.
-    - Two actions: **Try again** (re-check with the same method) and **Find the best
-      method**.
+    - The state stays *Connected*, with a grey link, "Some test sites don't open ›", that
+      opens Preferences at the test-site tiles. The main window names no sites.
+    - Find the best method stays on the main window's Best method icon button. Try again
+      goes: health checks retry on their own (A6), and Preferences has Check now.
     - The tray shows a warning badge.
 
-  (Owner, 2026-12-13.)
+  (Owner, 2026-12-13; amended 2026-12-14: the main window lost its message bubbles and
+  names no sites, quick-start spec QS11 and D-d.)
 - **A19 Speed colours.** Every site result and method speed uses three levels. The
   colour is always paired with the time in ms, and the "Using" row also shows the word:
   - green "Fast" under 200 ms;
   - yellow "A little slow" from 200 to 499 ms;
   - red "Slow" from 500 ms.
 
-  This applies to the test-site tiles, the "Using" row and Choose ▾. A blocked site uses
-  a separate red ✕ with "Blocked", never a speed colour. (Owner, 2026-12-13.)
+  This applies to the test-site tiles, the "Using" row and Choose ▾. A site that doesn't
+  open uses a separate red ✕ with the reason ("Connection cut", "DNS block", "No
+  connection" or "Doesn't open"), never a speed colour. A 5xx answer shows amber "Site
+  error". (Owner, 2026-12-13; amended 2026-12-14: tiles say why a site doesn't open,
+  quick-start spec D-m.)
 - **A20 App scale.** Preferences → General has "Size of Raasta":
   - Choices: 0.9×, 1× (the default), 1.1×, 1.25× and 1.5×.
   - It scales everything in both windows, multiplying the fixed main-window size and
@@ -125,13 +131,25 @@ you visit. It defeats blocks based on the site name (DPI). IP blocks are out of 
   2026-12-13: `winws2.exe` imports `cygwin1.dll` and won't load without it)
   against `data/pinned.toml`, and refuses on any mismatch.
   It says plainly that WinDivert is a kernel driver **before** the first start, whether or
-  not anything is downloaded.
+  not anything is downloaded. The notice ends "Nothing changes until you continue."
+  (amended 2026-12-14: the files usually come with the installer now, so the old "Nothing
+  is downloaded until you continue" no longer fit.)
   Vendored blobs ship inside the app and are rewritten from the exe before every start (no
-  lists are needed: A14 strips them; changed 2026-12-13). Failures each get their own message
-  with Retry:
-  - "Couldn't download" (offline, or GitHub unreachable);
-  - "Your antivirus removed a file" (with how to allow it);
-  - "The download was damaged" (a hash mismatch; nothing is changed).
+  lists are needed: A14 strips them; changed 2026-12-13). Failures each get their own panel
+  with Retry (wording in UI-SPEC):
+  - "Couldn't download the engine" (offline, or GitHub unreachable);
+  - "Your antivirus removed a file" (with how to restore it);
+  - "The engine files are damaged" (a hash mismatch; nothing is changed).
+
+  **First start ends in a quick start (D11), not a ranking.** Setup shows one grey line,
+  "Checking the files", then "Finding a method that works · 3 tried", with progress on a
+  ring, and no step list. The quick start walks the methods in catalogue order (PTCL
+  first), even with "Switch automatically" off, and keeps the first that opens every test
+  site: the state is *Connected*. If none does, it ends as A5's "none passes". No bypass
+  needed and No internet end it as they do on Connect. `state.toml` records
+  `quick_start = true`, so the driver notice doesn't come back at the next launch.
+  (Amended 2026-12-14: the first-start ranking took 5–8 minutes before the user could do
+  anything.)
 - **A3 Catalogue.** `data/strategies.toml` holds every zapret2-gui v1.6.0 strategy that
   runs on `winws2` (the kinlay0 set and the zapret2 Lua presets; not the 5 Flowseal v1
   presets, per D0), each with its engine and arguments, plus a **PTCL** group (A12). Placeholders (`{bin}`, `{lists}`, `{lua}`,
@@ -152,9 +170,20 @@ you visit. It defeats blocks based on the site name (DPI). IP blocks are out of 
     sites can catch all port-443 traffic ahead of the general one. Ranking measures what
     runs, so it stays honest.
 - **A4 Test sites** (Preferences, Method card). The sites that ranking and health checks
-  open. Defaults: `www.deviantart.com`, `x.com`, `www.youtube.com`, `discord.com`.
-  - Each is first checked **without** any bypass and labelled "Blocked" or "Opens
-    without Raasta".
+  open. Defaults, for a new `config.toml` only (an existing config keeps its own list):
+  - guards, which open in Pakistan and catch a method that breaks normal sites:
+    `www.google.com`, `www.youtube.com`, `discord.com`, `x.com`, `www.wikipedia.org`,
+    `archlinux.org`;
+  - blocked but openable, which prove the bypass works: `www.deviantart.com`,
+    `proton.me`.
+
+  (Amended 2026-12-14: Raasta is for anyone's blocked sites, not only DeviantArt on PTCL;
+  quick-start spec D-l. Telegram and torrent sites are left out on purpose: no method
+  opens them.)
+  - Each is first checked **without** any bypass. Raasta keeps that baseline for A6 and
+    A16, but a tile says only whether the site opens right now, and why not when it
+    doesn't (amended 2026-12-14: "Opens without Raasta" and "Blocked" left the tiles,
+    quick-start spec D-g and D-m).
   - They're shown as tiles. **Each tile shows its own result and has its own remove
     button, so a site is added, checked and removed in the same place.** (Owner,
     2026-12-13.)
@@ -176,20 +205,25 @@ you visit. It defeats blocks based on the site name (DPI). IP blocks are out of 
   - The catalogue import **removes `--ipset` and the shipped hostlists** from every
     strategy, so the mode is honest. Each profile gets only the mode's one argument.
 - **A16 "No bypass needed".** When every test site opens without Raasta, the main
-  window says so ("Your sites already open on this connection", UI-SPEC's wording; fixed
-  2026-12-13) and offers **Turn
-  on anyway**.
+  window says so and offers **Turn on anyway**. The state is "Not needed", with a grey
+  link "Your test sites already open ›" to the test-site tiles, where a site that is still
+  blocked can be added (amended 2026-12-14: no message bubble on the main window,
+  quick-start spec D-f).
 - **A17 Collapsed by default.** The site list starts collapsed. The ranked methods sit
   behind **Choose ▾**, not on screen.
 - **A15 Window sizes** (owner, 2026-12-13).
-  - The **main window** is fixed at 360×520 logical px, with no maximize and no resize.
-    When the screen's work area is under 560 px tall (480p), it uses a compact 360×420
-    layout.
+  - The **main window** is 360 logical px wide, with no maximize and no resize. Its
+    height fits its content, at most 520 px. When the screen's work area is under 560 px
+    tall (480p), it uses the compact layout, at most 420 px. When the height changes, the
+    window keeps its bottom edge above the tray and grows upward. (Amended 2026-12-14: with
+    the message bubbles gone, Off and Connected need only about 320–360 px; quick-start
+    spec D-e.)
   - **Preferences** is its own resizable window, freed on close.
     - Size: minimum 420×400, maximum 1000×900, no maximize button.
     - It opens filling the work area when that's under 560 px tall (480p).
     - One column below 900 px; two from 900 px (lists stay collapsed).
   - Windows display scaling handles DPI: 360×520 becomes 540×780 px at 150%.
+  - The main window's height cap is multiplied by the app scale (A20) like every size.
 - **A5 Fallback.** On a failure (A6) with `fallback = true`, the app tries the next
   strategies in rank order and keeps the first under which every test site gets
   through. A tray notification names it. With `fallback = false`, it shows *Trouble*
@@ -197,33 +231,72 @@ you visit. It defeats blocks based on the site name (DPI). IP blocks are out of 
   In Trouble the last method keeps running, so sites that still open stay open. A method
   that fails a health check moves down the ranking until the next search; fallback may
   come back to it later.
-- **A6 Health check.** Every 5 minutes (configurable), automatically, every test site
-  that was blocked without Raasta is probed, plus the sites in "Only these sites" mode (A14). A site failing
-  twice in a row is a failure. There's no "Check now" button. If every probe fails with
-  no TCP connection at all, the state is **No internet**: there's no fallback and no
-  method is marked down, and checks carry on until the line is back.
-- **A7 Ranking.** On first start (after setup), and whenever the user presses
-  **Find the best method**, every valid strategy is tried one at a time with the bypass off.
-  - Each test site is probed in 2 rounds.
-  - **Through** means curl got any HTTP response (200, 403 and so on: DeviantArt's
+  - **Before the first full ranking** (after a quick start, D11), the order is catalogue
+    order, PTCL group first, and every method is a candidate, not only ones that passed a
+    ranking. Once a full ranking exists, the walk takes passing methods in rank order as
+    above. (Amended 2026-12-14: with no first-start ranking, there may be no ranking to
+    walk.)
+  - On the main window, *Trouble* reads like Connected with sites that fail (A1): the
+    amber tray badge, the grey link "Some test sites don't open ›", and, when no method
+    opens them, the reminder dot on Best method whatever the reminder setting says
+    (amended 2026-12-14, quick-start spec D-f and QS6).
+- **A6 Health check.** Every hour by default, automatically, every test site
+  that was blocked without Raasta is probed, plus the sites in "Only these sites" mode (A14).
+  - "Check every" in Preferences › General offers 15 minutes, 30 minutes, 1 hour (the
+    default), 2 hours and 3 hours, stored as `check_minutes` (15–180, default 60).
+  - Each check probes every site 3 times in quick succession. **A site opens when at
+    least 2 of the 3 get through**; with 0 or 1 it doesn't. **One check decides**: a
+    failing site is a failure at once, so at 1 hour a broken method is noticed and
+    switched within about an hour.
+  - Any HTTP answer is through, **a 5xx included**: the site has a problem of its own,
+    the method did its job, and Raasta doesn't switch methods over it.
+  - The same 2-of-3 rule applies to the check after Connect or a fallback step, and to
+    **Check now** in Preferences (D-i in the quick-start spec), which probes every test
+    site once at a press.
+  - If every probe fails with no TCP connection at all, the state is **No internet**:
+    there's no fallback and no method is marked down, and checks carry on until the line
+    is back.
+
+  (Amended 2026-12-14: every 5 minutes and "two misses in a row" become every hour and
+  2 of 3 in one check, quick-start spec D-j; a 5xx counts as through, D-m; Check now comes
+  back, D-i, reversing the 2026-12-13 call that removed it.)
+- **A7 Ranking.** Only when the user presses **Find the best method** (the Best method
+  icon button on the main window, or the button in Preferences), every valid strategy is
+  tried one at a time with the bypass off. It never runs on its own; first start uses the
+  quick start instead (D11). (Amended 2026-12-14: the first-start ranking took 5–8
+  minutes. The main window's Best method button reverses the 2026-12-13 call "Re-rank
+  moves off Home"; it's one icon in a row of three, not the old control.)
+  - Each test site is probed in 3 rounds (amended 2026-12-14 from 2: "2 of 2 is strict
+    and fails working ones sometimes", owner). The baseline (bypass off) stays one round.
+  - **Through** means curl got any HTTP response (200, 403, a 5xx and so on: DeviantArt's
     CloudFront answers 403 to rapid requests). **Blocked** means a curl transport error
     after TCP connected (for example exit 35).
-  - A strategy **passes** when every test site gets through in every round, including
-    the ones that opened without Raasta (so a strategy that breaks a working site
-    fails).
+  - A strategy **passes** when every test site gets through in at least 2 of the 3
+    rounds, including the ones that opened without Raasta (so a strategy that breaks a
+    working site fails). (Amended 2026-12-14, quick-start spec D-j.)
   - **The rule, as the user sees it:** first, every test site must open; then the
     fastest. Rank key: passes first, then the share of probes that got through, then
     median TLS time, then catalogue order. This sentence is shown under Find the best method.
   - With no test sites, ranking can't run, and Find the best method is disabled.
     **Connect still works** with the last ranking, but the state is "On", never
-    "Connected": the line reads "Not checked: no test sites", and the main window
-    offers "Add test sites". Health checks pause.
+    "Connected": the main window shows the grey link "Not checked: add test sites ›",
+    which opens Preferences with the add box ready (amended 2026-12-14, quick-start spec
+    D-f). Health checks pause.
   - Protection is off while the search runs (one engine at a time). The confirmation
-    says "Blocked sites won't open for about 5–8 minutes". Afterwards Raasta returns
-    to the state it was in (Off stays Off).
-  - Progress shows "17 of 40 methods tested · about 4 min left", as UI-SPEC words it
-    (example changed 2026-12-13 to match UI-SPEC). It can be cancelled. Results are
-    saved after each strategy, and the previous strategy is reconnected at the end.
+    says "Raasta tests 33 methods, about 5–10 minutes" and that blocked sites won't open
+    meanwhile (UI-SPEC has the words; amended 2026-12-14 from "about 5–8 minutes", the
+    owner's figure for slow lines). Afterwards Raasta returns to the state it was in (Off
+    stays Off).
+  - Progress shows "17 of 33 methods tested · about 4 min left", as UI-SPEC words it
+    (example changed 2026-12-13 to match UI-SPEC, and 2026-12-14 to the 33-method
+    catalogue). It can be cancelled. Results are saved after each strategy, and the
+    previous strategy is reconnected at the end.
+  - **Reminder.** The Best method icon button carries an accent dot when a search is
+    due, per Preferences › General › "Remind me to find the best method": Always, After
+    7 days, After 15 days (the default), After 30 days or Never, stored as `remind_days`.
+    With After N days, the dot shows when no full ranking has finished yet, or when Raasta
+    hasn't been used (launched or connected) for N days or more. With Never it's hidden,
+    except when no method works. (Added 2026-12-14, quick-start spec QS6.)
 - **A8 Results kept.** Each strategy stores `ranked_at`, through and total counts, the
   failed sites, median TLS time and pass/fail in `state.toml`. **Choose ▾** in
   Preferences lists every method in rank order. Each can be picked, and a failing one
@@ -256,8 +329,8 @@ you visit. It defeats blocks based on the site name (DPI). IP blocks are out of 
   ranking like any other strategy.
 - **A13 Conflict guard.** Connect and Find the best method refuse while a foreign `winws`/`winws2`
   runs, and say so plainly: "zapret2-gui is running. Raasta can't start while it does."
-  The process name and PID appear only in the expandable details. The giant button is
-  disabled. The main
+  The process name and PID appear only in the expandable details. A panel replaces the
+  giant button (amended 2026-12-14, UI-SPEC). The main
   action is **Stop it for me**: after a confirmation ("This ends zapret2-gui's engine.
   zapret2-gui itself stays installed."), Raasta ends the foreign `winws`/`winws2`
   processes (it runs elevated), then connects. A secondary link explains how to stop it
@@ -307,34 +380,43 @@ you visit. It defeats blocks based on the site name (DPI). IP blocks are out of 
 
 ## The screens
 
-Two windows, in thinkvision-control's Fluent style and theme tokens. **Colours come from
-the system:** the accent is the Windows accent (Slint's `Palette.accent-background`), and
-light or dark follows the Windows setting. The fixed status colours (success, warning,
-error) are the only exception. The brand crimson is used only for the logo and the tray
-icon. The reference mock is round 4,
-[ui/raasta-ui.html](ui/raasta-ui.html). **Every screen text, state and size is
-written out in [ui/UI-SPEC.md](ui/UI-SPEC.md): build from that.** The design history is in
-[ui/history/](ui/history/). The UI says "method", never
+Two windows, in thinkvision-control's Fluent style and theme tokens. **Colours:** the
+accent is the brand crimson by default, `#c8324b` in light mode and `#f27a8c` in dark
+mode. Preferences › General › **Use the Windows accent colour** (off by default, stored
+as `system_accent`) switches to the Windows accent (Slint's `Palette.accent-background`).
+Light or dark always follows the Windows setting, and the fixed status colours (success,
+warning, error) stay as they are. (Amended 2026-12-14, owner: the crimson accent reverses
+"colours come from the system"; quick-start spec D-c. Crimson is close to the error red,
+so states never rely on colour alone: icons and words tell them apart.) The reference mock
+is [ui/raasta-ui.html](ui/raasta-ui.html), the one mock (updated 2026-12-14). **Every
+screen text, state and size is written out in [ui/UI-SPEC.md](ui/UI-SPEC.md): build from
+that.** The design history is in [ui/history/](ui/history/). The UI says "method", never
 "strategy" (A18).
 
-- **Main window** (fixed size, Cloudflare WARP style):
-  - the logo and "Raasta" top left, and a ≡ button top right;
-  - a giant round Connect button, in the accent colour when on;
-  - the state, with one line naming the sites that open;
-  - one message slot, shown only when there's something to act on (conflict, no bypass
-    needed, trouble, setup, no internet).
+- **Main window** (360 wide, height fits the content, Cloudflare WARP style):
+  - the logo and "Raasta" top left, Minimize and Close top right (no ≡, amended
+    2026-12-14);
+  - a giant round Connect button, in the accent colour when on, with the state and at
+    most one grey line or grey link under it, naming no sites;
+  - where the button can't do anything (driver notice, setup, conflict, setup errors,
+    not set up), a panel instead: an icon, a title, one sentence and the action;
+  - a row of three icon buttons with captions: **Best method** (with the reminder dot),
+    **Test sites** and **Preferences**.
 
-  Nothing else.
-- **Preferences** (opened from ≡; its own resizable window), with three cards:
+  No message bubbles (amended 2026-12-14, quick-start spec D-f and D-k). Nothing else.
+- **Preferences** (opened from the gear, the Test sites button or a grey link; its own
+  resizable window), with three cards:
   - **Sites:** the mode switch with its one-line description, and one collapsed list
     (A14).
   - **Method:**
     - the method in use, with signal bars and plain words;
     - **Find the best method**, with the rule under it;
     - **Choose ▾** (the ranked methods; picking one pins it);
-    - Test sites as tiles, each with its result and its own remove button (A4);
+    - Test sites as tiles, each with its result and its own remove button (A4), and
+      Check now;
     - Switch automatically.
-  - **General:** Start with Windows, check interval, Open config folder, About and
+  - **General:** Start with Windows, Use the Windows accent colour, check interval,
+    Remind me to find the best method, Size of Raasta, Open config folder, About and
     licences.
 - **Inspiration:** Clash Verge Rev's card idiom:
   - a mode segmented control with a description line;
@@ -346,8 +428,11 @@ written out in [ui/UI-SPEC.md](ui/UI-SPEC.md): build from that.** The design his
 ## Files on disk
 
 - `%ProgramData%\Raasta\config.toml`: test_sites, mode (`all_except` | `only`), sites_except, sites_only, fallback,
-  check_minutes, pinned, start_with_windows, was_connected, ui_scale.
-- `%ProgramData%\Raasta\state.toml`: ranking results (A8).
+  check_minutes, pinned, start_with_windows, was_connected, ui_scale, remind_days,
+  system_accent. (Added 2026-12-14: `remind_days` is a number or `"never"`, default 15;
+  `system_accent` defaults to false; `pinned = "none"` is the None pin.)
+- `%ProgramData%\Raasta\state.toml`: ranking results (A8), plus `quick_start`,
+  `last_used` and `method`, the method last landed on (added 2026-12-14, D11).
 - `%ProgramData%\Raasta\engine\`: verified engine files (from the installer, or downloaded), plus the lists
   folder (`list-general-user.txt` is written by the app).
 
@@ -475,3 +560,23 @@ program running as the user can rewrite.
   replaced. The data folder's files became unreadable after the first start (plan,
   `secure_data_dir`), and the WinDivert driver stayed loaded after Quit, blocking upgrades
   and uninstall (A9).
+- 2026-12-14: quick start and a lighter main window (owner), from
+  [2026-12-14-quick-start.md](2026-12-14-quick-start.md).
+  - **D11:** first start keeps the first method that opens every test site (PTCL first)
+    instead of ranking all 33 for 5–8 minutes. The full ranking runs only on request, and
+    a reminder dot says when one is due (A2, A5, A7).
+  - **Main window:** no message bubbles and no ≡. A grey line or link under the state, a
+    panel where the round button can't act, three icon buttons (Best method, Test sites,
+    Preferences), and a height that fits the content (A1, A15, A16). The main window
+    names no sites. The 2026-12-13 call "Re-rank moves off Home" is reversed by the Best
+    method button.
+  - **Checks:** every hour by default, 2 of 3 probes decide in one check, and ranking
+    takes 3 rounds with the same rule (A6, A7). A 5xx counts as through. Check now comes
+    back, reversing the 2026-12-13 removal.
+  - **Test sites:** 8 new defaults for a new config (A4), and each tile says what came
+    back or why the site doesn't open (A19).
+  - **None** in Choose ▾ pins "no method": Raasta stays on and runs nothing.
+  - **Colours:** the accent is crimson by default; the Windows accent is a setting (§The
+    screens, BRAND.md).
+  - Cost: the chain, runner, rank, config and state contracts change, and UI-SPEC is
+    rewritten to match the mock. RAM is unchanged: nothing new runs.

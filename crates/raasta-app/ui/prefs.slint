@@ -1,9 +1,9 @@
 // Preferences (UI-SPEC "Preferences"): its own resizable window with the Method, Sites and General cards. One column
 // below 900 px, two from 900 px (Method left; Sites and General right). The site list starts collapsed (A17).
-import { Palette, Button, ScrollView, Switch } from "std-widgets.slint";
+import { Palette, ScrollView } from "std-widgets.slint";
 import { Theme, Icons, Icon, Logo } from "theme.slint";
 import { Using, Tile, MethodRow, SiteRow, Choice, Dialog } from "types.slint";
-import { CardFrame, RowDivider, SectionHeader, Link, IconButton, Bars, DashedBorder, Picker, Segmented, DialogOverlay, FocusRing, Field } from "controls.slint";
+import { CardFrame, RowDivider, SectionHeader, Link, IconButton, Bars, DashedBorder, Picker, Segmented, DialogOverlay, Field, Btn, Toggle, Bar } from "controls.slint";
 
 // Everything Preferences shows and every action it can take. Rust fills it (src/view.rs) and listens.
 export global PrefsData {
@@ -14,7 +14,12 @@ export global PrefsData {
     in property <string> add-note;
     in property <bool> can-find;
     in property <bool> can-choose;
+    in property <bool> can-check;           // Check now (D-i): not while connecting or searching, nor with no test sites
     in property <[MethodRow]> methods;
+    in property <bool> none-pinned;         // "None" in Choose ▾ is pinned (D-h)
+    in property <string> search-line;       // "17 of 33 methods tested · about 4 min left"; "" = not searching
+    in property <float> search-progress;    // 0..1 on the search bar
+    in-out property <bool> show-tests;      // Rust sets it; the window scrolls the test sites into view and resets it
     in property <bool> fallback;
     in property <bool> pinned;
     in property <int> mode;                 // 0 All sites except these, 1 Only these sites
@@ -24,7 +29,9 @@ export global PrefsData {
     in-out property <bool> list-open;
     in-out property <string> site-entry;    // the Sites input; Rust clears it after a successful Add
     in property <bool> start-with-windows;
-    in property <int> check-index;          // into 1, 5, 15, 30 minutes
+    in property <int> check-index;          // into 15, 30, 60, 120, 180 minutes
+    in property <int> remind-index;         // into Always, After 7, 15, 30 days, Never
+    in property <bool> system-accent;       // Use the Windows accent colour (D-c)
     in property <[Choice]> scales;
     in property <int> scale-index;
     in property <bool> scale-pending;       // a new size was picked: Apply shows
@@ -34,7 +41,9 @@ export global PrefsData {
     in-out property <length> window-height;
 
     callback find-best();
-    callback pick-method(int);              // index into methods
+    callback check-now();
+    callback cancel-search();
+    callback pick-method(int);              // index into methods; -1 picks None
     callback unpin();
     callback keep();
     callback undo();
@@ -47,16 +56,28 @@ export global PrefsData {
     callback remove-site(string);
     callback set-start-with-windows(bool);
     callback set-check(int);
+    callback set-remind(int);
+    callback set-system-accent(bool);
     callback pick-scale(int);
     callback apply-scale();
     callback open-config-folder();
     callback dialog-result(string, bool);
 }
 
-component SyncSwitch inherits Switch {
-    in property <bool> on;
-    init => { self.checked = root.on; }
-    changed on => { self.checked = root.on; }
+// The tile hint popup (D-m): Slint has no tooltip, so the hovered tile line puts its sentence and window position
+// here, and PrefsWindow draws it above everything, inside the window. `key` is the tile's domain.
+global Hint {
+    in-out property <string> text;
+    in-out property <string> key;
+    in-out property <length> x;
+    in-out property <length> y;
+    in-out property <length> h;
+}
+
+// show-tests: MethodCard bumps `n` with the test sites' window y; PrefsWindow scrolls to it.
+global Reveal {
+    in-out property <int> n;
+    in-out property <length> y;
 }
 
 component Mark inherits Rectangle {
@@ -64,14 +85,14 @@ component Mark inherits Rectangle {
     in property <int> tone;
     width: 8px;
     height: 14px;
-    if root.kind == "blocked": Icon {
+    if root.kind == "x": Icon {
         x: -3px;
         commands: Icons.x;
         size: 14px;
         weight: 2;
         stroke: Theme.error-fg;
     }
-    if root.kind != "blocked": Rectangle {
+    if root.kind != "x": Rectangle {
         width: 8px;
         height: 8px;
         border-radius: 4px;
@@ -81,6 +102,7 @@ component Mark inherits Rectangle {
     }
 }
 
+// A test-site tile: the mark and name, then one short line that never wraps; hovering it shows the full sentence.
 component TileView inherits Rectangle {
     in property <Tile> tile;
     border-radius: Theme.radius;
@@ -90,10 +112,10 @@ component TileView inherits Rectangle {
     min-height: 56px;
     accessible-role: groupbox;
     accessible-label: root.tile.name;
-    accessible-description: root.tile.text + (root.second ? " · " : "") + (root.tile.link ? "Find the best method" : root.tile.ms);
-    property <bool> second: root.tile.ms != "" || root.tile.link;
-    property <bool> stack: root.second
-        && m-text.preferred-width + m-dot.preferred-width + m-second.preferred-width + 8px > root.width - 33px;
+    // A new hint while hovered (a check finished) replaces the shown one.
+    changed tile => {
+        if hover.has-hover && Hint.key == root.tile.domain { Hint.text = root.tile.hint; }
+    }
     VerticalLayout {
         padding-left: 10px;
         padding-right: 4px;
@@ -116,82 +138,43 @@ component TileView inherits Rectangle {
                 horizontal-stretch: 1;
             }
         }
-        // The result sits on one line when it fits; otherwise the second part (time or link)
-        // drops to its own line, so the status word is never cut. The wrapper's fixed width
-        // hints keep the tile's width independent of that choice (no binding loop).
-        Rectangle {
-            min-width: 0px;
-            preferred-width: 0px;
-            horizontal-stretch: 1;
-            height: root.stack ? 2 * m-text.preferred-height : m-text.preferred-height;
-            if !root.stack: HorizontalLayout {
-                padding-left: 15px;
-                padding-right: 4px;
-                alignment: start;
-                spacing: 4px;
-                Text {
-                    text: root.tile.text;
-                    font-size: Theme.t12;
-                    color: Theme.tone(root.tile.text-tone);
-                }
-                if root.second: Text {
-                    text: "·";
-                    font-size: Theme.t12;
-                    color: Theme.tone(root.tile.text-tone);
-                }
-                if root.tile.ms != "": Text {
-                    text: root.tile.ms;
-                    font-size: Theme.t12;
-                    color: Theme.tone(root.tile.ms-tone);
-                }
-                if root.tile.link: Link {
-                    text: "Find the best method";
-                    font-size: Theme.t12;
-                    ink: Theme.error-fg;
-                    clicked => { PrefsData.find-best(); }
-                }
-            }
-            if root.stack: VerticalLayout {
-                padding-left: 15px;
-                padding-right: 4px;
-                Text {
+        HorizontalLayout {
+            padding-left: 15px;
+            padding-right: 4px;
+            // The wrapper takes no width of its own, so a long line elides instead of widening the tile.
+            line := Rectangle {
+                min-width: 0px;
+                preferred-width: 0px;
+                horizontal-stretch: 1;
+                height: label.preferred-height;
+                accessible-role: text;
+                accessible-label: root.tile.text;
+                accessible-description: root.tile.hint;
+                label := Text {
+                    width: parent.width;
                     text: root.tile.text;
                     font-size: Theme.t12;
                     color: Theme.tone(root.tile.text-tone);
                     overflow: elide;
+                    accessible-role: none;
                 }
-                if root.tile.ms != "": Text {
-                    text: root.tile.ms;
-                    font-size: Theme.t12;
-                    color: Theme.tone(root.tile.ms-tone);
-                }
-                if root.tile.link: HorizontalLayout {
-                    alignment: start;
-                    Link {
-                        text: "Find the best method";
-                        font-size: Theme.t12;
-                        ink: Theme.error-fg;
-                        clicked => { PrefsData.find-best(); }
+                hover := TouchArea {
+                    mouse-cursor: root.tile.hint != "" ? MouseCursor.help : MouseCursor.default;
+                    changed has-hover => {
+                        if self.has-hover && root.tile.hint != "" {
+                            Hint.key = root.tile.domain;
+                            Hint.x = line.absolute-position.x;
+                            Hint.y = line.absolute-position.y;
+                            Hint.h = line.height;
+                            Hint.text = root.tile.hint;
+                        } else if !self.has-hover && Hint.key == root.tile.domain {
+                            Hint.key = "";
+                            Hint.text = "";
+                        }
                     }
                 }
             }
         }
-    }
-    // Measured outside the layout (never shown) to decide between one line and two.
-    m-text := Text {
-        visible: false;
-        text: root.tile.text;
-        font-size: Theme.t12;
-    }
-    m-second := Text {
-        visible: false;
-        text: root.tile.link ? "Find the best method" : root.tile.ms;
-        font-size: Theme.t12;
-    }
-    m-dot := Text {
-        visible: false;
-        text: "·";
-        font-size: Theme.t12;
     }
     IconButton {
         x: parent.width - 28px;
@@ -234,14 +217,15 @@ component AddTile inherits Rectangle {
     ta := TouchArea { clicked => { PrefsData.adding = true; } }
 }
 
-// The method list behind Choose ▾: every method in rank order, in two groups. Opens upward when there's more room.
+// The method list behind Choose ▾: every method in rank order, in two groups, then "No method" and None (D-h).
+// Opens upward when there's more room.
 component Choose inherits Rectangle {
     in property <length> menu-width;
     in property <bool> enabled;
     property <length> below: PrefsData.window-height - self.absolute-position.y - self.height - 12px;
     property <length> above: self.absolute-position.y - 12px;
     property <bool> up: root.below < 240px && root.above > root.below;
-    property <length> menu-height: min(320px, max(160px, root.up ? root.above : root.below), PrefsData.methods.length * 46px + 70px);
+    property <length> menu-height: min(320px, max(160px, root.up ? root.above : root.below), (PrefsData.methods.length + 1) * 46px + 100px);
     width: face.preferred-width;
     height: 32px;
     border-radius: 4px;
@@ -306,7 +290,7 @@ component Choose inherits Rectangle {
                             background: ra.has-hover ? Theme.subtle-hover : transparent;
                             accessible-role: list-item;
                             accessible-label: m.name;
-                            accessible-description: m.detail;
+                            accessible-description: m.ms == "" ? m.detail : m.detail + " · " + m.ms;
                             accessible-item-selected: m.pinned;
                             accessible-action-default => { popup.close(); PrefsData.pick-method(i); }
                             ra := TouchArea { clicked => { popup.close(); PrefsData.pick-method(i); } }
@@ -331,11 +315,28 @@ component Choose inherits Rectangle {
                                         color: Theme.text;
                                         overflow: elide;
                                     }
-                                    Text {
-                                        text: m.detail;
-                                        font-size: Theme.t12;
-                                        color: Theme.tone(m.tone);
-                                        overflow: elide;
+                                    // The grey result, then the time in its speed tone.
+                                    HorizontalLayout {
+                                        Text {
+                                            text: m.detail;
+                                            font-size: Theme.t12;
+                                            color: Theme.text-secondary;
+                                            overflow: elide;
+                                            horizontal-stretch: 0;
+                                        }
+                                        if m.ms != "": Text {
+                                            text: (m.detail == "" ? "" : " · ");
+                                            font-size: Theme.t12;
+                                            color: Theme.text-secondary;
+                                            horizontal-stretch: 0;
+                                        }
+                                        if m.ms != "": Text {
+                                            text: m.ms;
+                                            font-size: Theme.t12;
+                                            color: Theme.tone(m.tone);
+                                            horizontal-stretch: 0;
+                                        }
+                                        Rectangle { horizontal-stretch: 1; }
                                     }
                                 }
                                 VerticalLayout {
@@ -353,6 +354,61 @@ component Choose inherits Rectangle {
                             }
                         }
                     }
+                    Text {
+                        text: "No method";
+                        font-size: Theme.t12;
+                        font-weight: 600;
+                        color: Theme.text-secondary;
+                        x: 10px;
+                        height: self.preferred-height + 12px;
+                        vertical-alignment: bottom;
+                    }
+                    Rectangle {
+                        border-radius: 4px;
+                        background: none-row.has-hover ? Theme.subtle-hover : transparent;
+                        accessible-role: list-item;
+                        accessible-label: "None";
+                        accessible-description: "Raasta stays on but changes nothing";
+                        accessible-item-selected: PrefsData.none-pinned;
+                        accessible-action-default => { popup.close(); PrefsData.pick-method(-1); }
+                        none-row := TouchArea { clicked => { popup.close(); PrefsData.pick-method(-1); } }
+                        if PrefsData.none-pinned: Rectangle {
+                            x: 0px;
+                            width: 3px;
+                            height: parent.height - 20px;
+                            border-radius: 1.5px;
+                            background: Theme.accent;
+                        }
+                        HorizontalLayout {
+                            padding-left: 10px;
+                            padding-right: 10px;
+                            padding-top: 6px;
+                            padding-bottom: 6px;
+                            spacing: 10px;
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                Text {
+                                    text: "None";
+                                    font-size: 13px;
+                                    color: Theme.text;
+                                }
+                                Text {
+                                    text: "Raasta stays on but changes nothing";
+                                    font-size: Theme.t12;
+                                    color: Theme.text-secondary;
+                                    overflow: elide;
+                                }
+                            }
+                            Rectangle {
+                                width: 16px;
+                                if PrefsData.none-pinned: Icon {
+                                    commands: Icons.tick;
+                                    size: 16px;
+                                    stroke: Theme.accent;
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -360,6 +416,17 @@ component Choose inherits Rectangle {
 }
 
 component MethodCard inherits VerticalLayout {
+    // show-tests: report where the test sites are, then reset the request.
+    property <bool> want: PrefsData.show-tests;
+    changed want => { root.reveal(); }
+    init => { root.reveal(); }
+    function reveal() {
+        if PrefsData.show-tests {
+            Reveal.y = tiles-box.absolute-position.y;
+            Reveal.n += 1;
+            PrefsData.show-tests = false;
+        }
+    }
     SectionHeader { text: "Method"; }
     card := CardFrame {
         VerticalLayout {
@@ -439,8 +506,14 @@ component MethodCard inherits VerticalLayout {
                             vertical-alignment: center;
                             horizontal-stretch: 1;
                         }
-                        Button { text: "Keep"; clicked => { PrefsData.keep(); } }
-                        Button { text: "Undo"; clicked => { PrefsData.undo(); } }
+                        VerticalLayout {
+                            alignment: center;
+                            Btn { text: "Keep"; small: true; clicked => { PrefsData.keep(); } }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            Btn { text: "Undo"; small: true; clicked => { PrefsData.undo(); } }
+                        }
                     }
                 }
             }
@@ -452,11 +525,24 @@ component MethodCard inherits VerticalLayout {
                 spacing: 8px;
                 property <int> n: PrefsData.tiles.length;
                 property <int> slots: self.n + (PrefsData.adding ? 0 : 1);
-                Text {
-                    text: "Test sites";
-                    font-size: 14px;
-                    font-weight: 600;
-                    color: Theme.text;
+                // The label, with Check now at its right (D-i).
+                HorizontalLayout {
+                    Text {
+                        text: "Test sites";
+                        font-size: 14px;
+                        font-weight: 600;
+                        color: Theme.text;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                    }
+                    IconButton {
+                        width: 28px;
+                        height: 24px;
+                        icon: Icons.refresh;
+                        label: "Check the test sites now";
+                        enabled: PrefsData.can-check;
+                        clicked => { PrefsData.check-now(); }
+                    }
                 }
                 if tiles-box.n == 0: VerticalLayout {
                     spacing: 8px;
@@ -470,7 +556,7 @@ component MethodCard inherits VerticalLayout {
                     }
                     HorizontalLayout {
                         alignment: start;
-                        Button { text: "Restore default sites"; clicked => { PrefsData.restore-test-sites(); } }
+                        Btn { text: "Restore default sites"; small: true; clicked => { PrefsData.restore-test-sites(); } }
                     }
                 }
                 for r in Math.ceil(tiles-box.slots / 2): HorizontalLayout {
@@ -507,7 +593,7 @@ component MethodCard inherits VerticalLayout {
                                 accepted(t) => { PrefsData.add-test-site(t); }
                                 escape => { PrefsData.adding = false; }
                             }
-                            Button { text: "Add"; clicked => { PrefsData.add-test-site(site.text); } }
+                            Btn { text: "Add"; clicked => { PrefsData.add-test-site(site.text); } }
                             IconButton {
                                 icon: Icons.x;
                                 label: "Cancel";
@@ -529,10 +615,10 @@ component MethodCard inherits VerticalLayout {
                 padding-left: 16px;
                 padding-right: 16px;
                 spacing: 8px;
-                HorizontalLayout {
+                if PrefsData.search-line == "": HorizontalLayout {
                     spacing: 8px;
                     alignment: start;
-                    Button {
+                    Btn {
                         text: "Find the best method";
                         primary: true;
                         enabled: PrefsData.can-find;
@@ -543,11 +629,27 @@ component MethodCard inherits VerticalLayout {
                         menu-width: min(360px, card.width - 32px);
                     }
                 }
-                Text {
+                if PrefsData.search-line == "": Text {
                     text: "Finds the method that opens all your test sites, then picks the fastest.";
                     font-size: Theme.t12;
                     color: Theme.text-secondary;
                     wrap: word-wrap;
+                }
+                // Searching: Cancel, the progress line and a full-width bar take the place of Find and Choose.
+                if PrefsData.search-line != "": HorizontalLayout {
+                    alignment: start;
+                    Btn { text: "Cancel"; clicked => { PrefsData.cancel-search(); } }
+                }
+                if PrefsData.search-line != "": VerticalLayout {
+                    spacing: 6px;
+                    Text {
+                        text: PrefsData.search-line;
+                        font-size: Theme.t13;
+                        color: Theme.text;
+                        wrap: word-wrap;
+                        accessible-live-region: polite;
+                    }
+                    Bar { progress: PrefsData.search-progress; }
                 }
             }
             RowDivider { }
@@ -579,11 +681,11 @@ component MethodCard inherits VerticalLayout {
                 }
                 VerticalLayout {
                     alignment: center;
-                    SyncSwitch {
-                        on: PrefsData.fallback;
+                    Toggle {
+                        checked: PrefsData.fallback;
                         enabled: !PrefsData.pinned;
-                        accessible-label: "Switch automatically if it stops working";
-                        toggled => { PrefsData.set-fallback(self.checked); }
+                        label: "Switch automatically if it stops working";
+                        toggled(on) => { PrefsData.set-fallback(on); }
                     }
                 }
             }
@@ -753,7 +855,7 @@ component SitesCard inherits VerticalLayout {
                                     text <=> PrefsData.site-entry;
                                     accepted(t) => { PrefsData.add-site(t); }
                                 }
-                                Button { text: "Add"; clicked => { PrefsData.add-site(entry.text); } }
+                                Btn { text: "Add"; clicked => { PrefsData.add-site(entry.text); } }
                             }
                             if PrefsData.sites-note != "": Text {
                                 text: PrefsData.sites-note;
@@ -828,10 +930,20 @@ component GeneralCard inherits VerticalLayout {
             Row {
                 icon: Icons.start;
                 title: "Start with Windows";
-                SyncSwitch {
-                    on: PrefsData.start-with-windows;
-                    accessible-label: "Start with Windows";
-                    toggled => { PrefsData.set-start-with-windows(self.checked); }
+                Toggle {
+                    checked: PrefsData.start-with-windows;
+                    label: "Start with Windows";
+                    toggled(on) => { PrefsData.set-start-with-windows(on); }
+                }
+            }
+            RowDivider { }
+            Row {
+                icon: Icons.palette;
+                title: "Use the Windows accent colour";
+                Toggle {
+                    checked: PrefsData.system-accent;
+                    label: "Use the Windows accent colour";
+                    toggled(on) => { PrefsData.set-system-accent(on); }
                 }
             }
             RowDivider { }
@@ -840,11 +952,25 @@ component GeneralCard inherits VerticalLayout {
                 title: "Check every";
                 Picker {
                     room-below: PrefsData.window-height - self.absolute-position.y - self.height;
-                    choices: [{ text: "1 minute", enabled: true }, { text: "5 minutes", enabled: true },
-                        { text: "15 minutes", enabled: true }, { text: "30 minutes", enabled: true }];
+                    choices: [{ text: "15 minutes", enabled: true }, { text: "30 minutes", enabled: true },
+                        { text: "1 hour", enabled: true }, { text: "2 hours", enabled: true }, { text: "3 hours", enabled: true }];
                     current: PrefsData.check-index;
                     label: "Check every";
                     picked(i) => { PrefsData.set-check(i); }
+                }
+            }
+            RowDivider { }
+            Row {
+                icon: Icons.bell;
+                title: "Remind me to find the best method";
+                description: "When Raasta hasn't been used for a while";
+                Picker {
+                    room-below: PrefsData.window-height - self.absolute-position.y - self.height;
+                    choices: [{ text: "Always", enabled: true }, { text: "After 7 days", enabled: true },
+                        { text: "After 15 days", enabled: true }, { text: "After 30 days", enabled: true }, { text: "Never", enabled: true }];
+                    current: PrefsData.remind-index;
+                    label: "Remind me to find the best method";
+                    picked(i) => { PrefsData.set-remind(i); }
                 }
             }
             RowDivider { }
@@ -901,7 +1027,7 @@ component GeneralCard inherits VerticalLayout {
                             }
                             if PrefsData.scale-pending: VerticalLayout {
                                 alignment: center;
-                                Button { text: "Apply"; primary: true; clicked => { PrefsData.apply-scale(); } }
+                                Btn { text: "Apply"; primary: true; clicked => { PrefsData.apply-scale(); } }
                             }
                         }
                     }
@@ -915,7 +1041,7 @@ component GeneralCard inherits VerticalLayout {
                             label: "Size of Raasta";
                             picked(i) => { PrefsData.pick-scale(i); }
                         }
-                        if PrefsData.scale-pending: Button { text: "Apply"; primary: true; clicked => { PrefsData.apply-scale(); } }
+                        if PrefsData.scale-pending: Btn { text: "Apply"; primary: true; clicked => { PrefsData.apply-scale(); } }
                     }
                 }
             }
@@ -985,12 +1111,21 @@ export component PrefsWindow inherits Window {
         if root.forced-scheme == 1 { Palette.color-scheme = ColorScheme.dark; }
         else if root.forced-scheme == 2 { Palette.color-scheme = ColorScheme.light; }
     }
+    property <bool> system-accent: PrefsData.system-accent;
+    property <int> reveal: Reveal.n;
     init => {
         Theme.scale = root.scale;
+        Theme.system-accent = root.system-accent;
         PrefsData.window-height = root.height;
     }
     changed scale => { Theme.scale = root.scale; }
+    changed system-accent => { Theme.system-accent = root.system-accent; }
     changed height => { PrefsData.window-height = root.height; }
+    // show-tests: scroll so the Test sites block sits near the top, within the content's range.
+    changed reveal => {
+        sv.content-y = min(0px, max(sv.visible-height - sv.content-height,
+            sv.content-y - (Reveal.y - sv.absolute-position.y) + 12px));
+    }
 
     title: "Raasta Preferences";
     icon: @image-url("logo-32.png");
@@ -1004,7 +1139,9 @@ export component PrefsWindow inherits Window {
     default-font-family: "Segoe UI Variable Text";
     default-font-size: 14px;
 
-    ScrollView {
+    sv := ScrollView {
+        // A scroll moves the hovered line away from its hint.
+        changed content-y => { Hint.key = ""; Hint.text = ""; }
         VerticalLayout {
             alignment: start;
             padding-left: root.narrow ? 16px : 24px;
@@ -1034,6 +1171,35 @@ export component PrefsWindow inherits Window {
                 SitesCard { }
                 GeneralCard { narrow: root.narrow; }
             }
+        }
+    }
+
+    // The tile hint, below the hovered line (above it when there's no room), kept inside the window.
+    if Hint.text != "": Rectangle {
+        property <length> below: Hint.y + Hint.h + 4px;
+        width: min(260px, measure.preferred-width + 20px);
+        height: tip.preferred-height + 12px;
+        x: max(8px, min(Hint.x, root.width - self.width - 8px));
+        y: self.below + self.height > root.height - 8px ? max(8px, Hint.y - self.height - 4px) : self.below;
+        background: Theme.menu-bg;
+        border-radius: 4px;
+        border-width: 1px;
+        border-color: Theme.frame-stroke;
+        accessible-role: none;
+        measure := Text {
+            visible: false;
+            text: Hint.text;
+            font-size: Theme.t12;
+        }
+        tip := Text {
+            x: 10px;
+            y: 6px;
+            width: parent.width - 20px;
+            text: Hint.text;
+            font-size: Theme.t12;
+            color: Theme.text;
+            wrap: word-wrap;
+            accessible-role: none;
         }
     }
 

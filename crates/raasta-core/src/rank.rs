@@ -1,30 +1,27 @@
 //! The pass rule and the rank key, pure (A7). Task `scan`.
 
+use crate::verdict::{median, verdicts};
 use crate::{Outcome, RankResult};
 use std::cmp::Ordering;
 
 /// One strategy's result from its probes, every round flattened: `(site, outcome)`.
+/// A site fails when it got through in fewer than 2 of 3 rounds (D-j).
 pub fn result(id: &str, ranked_at: &str, probes: &[(String, Outcome)]) -> RankResult {
-    let mut failed_sites: Vec<String> = Vec::new();
-    let mut tls: Vec<u32> = Vec::new();
-    for (site, o) in probes {
-        match o {
-            Outcome::Through { tls_ms, .. } => tls.push(*tls_ms),
-            _ if !failed_sites.contains(site) => failed_sites.push(site.clone()),
-            _ => {}
-        }
-    }
-    tls.sort_unstable();
-    let n = tls.len();
-    let median_tls_ms = match n {
-        0 => 0,
-        _ if n % 2 == 1 => tls[n / 2],
-        _ => (tls[n / 2 - 1] + tls[n / 2]) / 2,
-    };
+    let failed_sites: Vec<String> = (verdicts(probes).into_iter())
+        .filter(|(_, v)| !v.opens())
+        .map(|(s, _)| s)
+        .collect();
+    let mut tls: Vec<u32> = (probes.iter())
+        .filter_map(|(_, o)| match o {
+            Outcome::Through { tls_ms, .. } => Some(*tls_ms),
+            _ => None,
+        })
+        .collect();
+    let median_tls_ms = median(&mut tls);
     RankResult {
         id: id.to_string(),
         ranked_at: ranked_at.to_string(),
-        through: n as u32,
+        through: tls.len() as u32,
         total: probes.len() as u32,
         pass: !probes.is_empty() && failed_sites.is_empty(),
         failed_sites,
@@ -77,22 +74,39 @@ mod tests {
     }
 
     #[test]
-    fn rank_pass_needs_every_site_every_round_else_a_method_breaking_open_sites_wins() {
-        // google.com opened without Raasta; the strategy breaks it in round 2.
-        let r = result(
-            "s",
-            "2026-12-13",
-            &probes(&[("x.com", T), ("google.com", T), ("x.com", T), ("google.com", B)]),
-        );
-        assert!(!r.pass);
-        assert_eq!((r.through, r.total), (3, 4));
-        assert_eq!(r.failed_sites, vec!["google.com".to_string()]);
+    fn rank_pass_needs_every_site_through_in_2_of_3_rounds_else_working_methods_fail_or_broken_ones_win() {
+        // x.com gets through in 2 of 3 rounds: it opens, and the method passes.
         let ok = result(
             "s",
             "d",
-            &probes(&[("x.com", T), ("google.com", T), ("x.com", T), ("google.com", T)]),
+            &probes(&[
+                ("x.com", T),
+                ("google.com", T),
+                ("x.com", B),
+                ("google.com", T),
+                ("x.com", T),
+                ("google.com", T),
+            ]),
         );
         assert!(ok.pass && ok.valid);
+        assert!(ok.failed_sites.is_empty());
+        assert_eq!((ok.through, ok.total), (5, 6));
+        // google.com opened without Raasta; the method lets it through in only 1 of 3.
+        let r = result(
+            "s",
+            "2026-12-13",
+            &probes(&[
+                ("x.com", T),
+                ("google.com", T),
+                ("x.com", T),
+                ("google.com", B),
+                ("x.com", T),
+                ("google.com", B),
+            ]),
+        );
+        assert!(!r.pass);
+        assert_eq!((r.through, r.total), (4, 6));
+        assert_eq!(r.failed_sites, vec!["google.com".to_string()]);
     }
 
     #[test]

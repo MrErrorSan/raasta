@@ -16,7 +16,7 @@
   --error-fg:#c42b1c; --error-bg:#fde7e9;
   --info-bg:#f6f6f6; --subtle-hover:#0000000a; --subtle-press:#00000012;
   --page:#e2e2e2; --page-text:#3a3a3a; --frame-stroke:#00000024;
-  --menu-bg:#f9f9f9; --taskbar:#eeeeee; --wall:#cfd6de;
+  --menu-bg:#f9f9f9; --taskbar:#eeeeee;
   color-scheme:light;
 }
 @media (prefers-color-scheme: dark){
@@ -30,7 +30,7 @@
     --error-fg:#ff99a4; --error-bg:#442726;
     --info-bg:#2b2b2b; --subtle-hover:#ffffff0f; --subtle-press:#ffffff17;
     --page:#121212; --page-text:#d0d0d0; --frame-stroke:#ffffff26;
-    --menu-bg:#2c2c2c; --taskbar:#1c1c1c; --wall:#2a3340;
+    --menu-bg:#2c2c2c; --taskbar:#1c1c1c;
     color-scheme:dark;
   }
 }
@@ -44,10 +44,10 @@
   --error-fg:#ff99a4; --error-bg:#442726;
   --info-bg:#2b2b2b; --subtle-hover:#ffffff0f; --subtle-press:#ffffff17;
   --page:#121212; --page-text:#d0d0d0; --frame-stroke:#ffffff26;
-  --menu-bg:#2c2c2c; --taskbar:#1c1c1c; --wall:#2a3340;
+  --menu-bg:#2c2c2c; --taskbar:#1c1c1c;
   color-scheme:dark;
 }
-/* Accent stand-ins with per-theme contrast shades (from variant-a-r3, audit F20). */
+/* Stand-ins for the Windows accent, with per-theme contrast shades (only with "Use the Windows accent colour"). */
 html:root[data-accent=salmon]{--accent:#b05a48; --on-accent:#ffffff}
 html:root[data-accent=green]{--accent:#107c10; --on-accent:#ffffff}
 html:root[data-accent=purple]{--accent:#7553a8; --on-accent:#ffffff}
@@ -59,6 +59,13 @@ html:root[data-accent=purple]{--accent:#7553a8; --on-accent:#ffffff}
 html:root[data-theme=dark][data-accent=salmon]{--accent:#e8a598; --on-accent:#1b1b1b}
 html:root[data-theme=dark][data-accent=green]{--accent:#6bc76b; --on-accent:#000000}
 html:root[data-theme=dark][data-accent=purple]{--accent:#b9a3e8; --on-accent:#000000}
+/* The brand crimson is the default accent. Light #c8324b (white on it 5.2:1, on the window 4.7:1);
+   dark #f27a8c (black on it 7.9:1, on the window 6.2:1), as Windows lightens its own accent in dark mode. */
+html:root[data-accent=brand]{--accent:#c8324b; --on-accent:#ffffff}
+@media (prefers-color-scheme: dark){
+  html:root:not([data-theme=light])[data-accent=brand]{--accent:#f27a8c; --on-accent:#000000}
+}
+html:root[data-theme=dark][data-accent=brand]{--accent:#f27a8c; --on-accent:#000000}
 
 *{box-sizing:border-box}
 [hidden]{display:none!important}
@@ -84,7 +91,6 @@ button,input,select{font:inherit;color:inherit}
 .swatch{display:inline-block; width:10px; height:10px; border-radius:5px; margin-right:6px; vertical-align:-1px; border:1px solid #0003}
 .stage{padding:8px 24px 48px; display:flex; flex-direction:column; gap:32px}
 .band{display:flex; flex-wrap:wrap; gap:32px; align-items:flex-start}
-.band-t{font-size:13px; font-weight:600; margin:0 0 -16px}
 .frame{display:flex; flex-direction:column; gap:8px; min-width:0}
 .frame-cap{font-size:12px; line-height:17px; opacity:.85; max-width:560px}
 .frame-cap b{font-weight:600}
@@ -101,19 +107,15 @@ button,input,select{font:inherit;color:inherit}
 .cap.close:hover{background:#c42b1c; color:#fff}
 .logo{display:block; flex:none}
 
-/* Main window: fixed 360x520 (compact 360x420) */
-.mwin{width:360px; height:520px}
-.mwin.compact{height:420px}
+/* Main window: 360 wide; the height fits the content, at most 520 (420 compact) */
+.mwin{width:360px; height:auto; max-height:520px}
+.mwin.compact{max-height:420px}
+.mwin .front{flex:none}
 .mwin .tbar{height:40px; padding-left:14px; gap:10px}
 .mwin .tbar .name{font-size:14px; font-weight:600}
-.menu-btn{width:40px; height:32px; border-radius:4px; border:0; background:none; color:var(--text); display:grid; place-items:center; cursor:pointer; margin-right:2px}
-.menu-btn:hover{background:var(--subtle-hover)}
-.menu-btn[aria-expanded=true]{background:var(--subtle-press)}
 .front{flex:1; min-height:0; display:flex; flex-direction:column; align-items:center; padding:0 20px 20px; text-align:center}
 .front .grp{display:flex; flex-direction:column; align-items:center; width:100%; padding-top:28px}
 .mwin.compact .front .grp{padding-top:10px}
-.ib-only{margin-top:16px; display:flex; gap:8px; justify-content:center}
-.mwin.compact .ib-only{margin-top:12px}
 
 .big{width:168px; height:168px; border-radius:50%; border:1px solid var(--control-stroke); background:var(--card-bg); color:var(--text-secondary); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; cursor:pointer; padding:0}
 .big .bl{font-size:14px; line-height:20px; font-weight:600}
@@ -124,6 +126,49 @@ button,input,select{font:inherit;color:inherit}
 .big:disabled{cursor:default; color:var(--text-disabled); background:var(--card-bg); border-color:var(--control-stroke)}
 .big.busy:disabled{border:3px solid var(--accent); color:var(--accent)}
 .big:focus-visible{outline:2px solid var(--text); outline-offset:3px}
+/* Progress on a ring (the button's, or the setup ring), clockwise from the top. */
+.bigw{position:relative; display:inline-block}
+.big.arcd,.big.arcd:disabled{border:3px solid var(--control-stroke); color:var(--accent)}
+.arc{position:absolute; inset:0; border-radius:50%; pointer-events:none;
+  background:conic-gradient(var(--accent) calc(var(--p,0) * 1%), transparent 0);
+  -webkit-mask:radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 3px));
+          mask:radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 3px))}
+.arc.ind{--p:25; animation:spin 1.2s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion: reduce){ .arc.ind{animation:none} }
+/* The dock: three icon buttons with captions under the state. A dot on the first one is the reminder to find the best method. */
+.dock{display:flex; justify-content:center; gap:16px; margin-top:24px}
+.mwin.compact .dock{margin-top:14px}
+.dbtn{min-width:76px; padding:6px 8px 5px; border:0; border-radius:6px; background:none; display:flex; flex-direction:column; align-items:center; gap:3px; cursor:pointer; color:var(--text-secondary); font:inherit}
+.dbtn:hover{background:var(--subtle-hover); color:var(--text)}
+.dbtn[aria-pressed=true]{background:var(--subtle-press); color:var(--text)}
+.dbtn:disabled{color:var(--text-disabled); cursor:default; background:none}
+.dbtn:focus-visible{outline:2px solid var(--text); outline-offset:2px}
+.dbtn .dic{position:relative; width:30px; height:24px; display:grid; place-items:center}
+.dbtn .dcap{font-size:12px; line-height:16px; white-space:nowrap}
+.dock .dot{position:absolute; top:-2px; right:0; width:8px; height:8px; border-radius:50%; background:var(--accent); box-shadow:0 0 0 2px var(--window-bg)}
+.link.homenote{margin-top:4px; font-size:14px; line-height:20px; color:var(--text-secondary); text-decoration:none; display:inline-flex; align-items:center; gap:2px}
+.link.homenote:hover{text-decoration:underline; color:var(--text)}
+/* Connecting breathes on the button's border. */
+.big.busy{animation:breathe 1.6s ease-in-out infinite}
+@keyframes breathe{0%,100%{border-color:var(--accent)} 50%{border-color:color-mix(in srgb, var(--accent) 25%, transparent)}}
+.big.busy:disabled,.big.arcd{animation:none}
+@media (prefers-reduced-motion: reduce){ .big.busy{animation:none} }
+/* The panel, for states where the round button can't do anything. */
+.panel{display:flex; flex-direction:column; align-items:center; width:100%; padding-top:36px}
+.mwin.compact .panel{padding-top:16px}
+.pic{width:88px; height:88px; border-radius:50%; display:grid; place-items:center; background:var(--card-bg); border:1px solid var(--control-stroke); color:var(--accent)}
+.pic.error{color:var(--error-fg); background:var(--error-bg); border-color:transparent}
+.pic.dis{color:var(--text-secondary)}
+.ring{width:88px; height:88px; border-radius:50%; position:relative; border:3px solid var(--control-stroke); box-sizing:border-box}
+.ring .arc{inset:-3px}
+.ptext{font-size:14px; line-height:20px; color:var(--text-secondary); max-width:290px; margin-top:4px}
+.pacts{display:flex; gap:8px; margin-top:20px; justify-content:center}
+/* Every main-window button has one width, centred. */
+.pacts .btn{width:136px; justify-content:center}
+.panel .link.homenote{margin-top:12px; font-size:13px}
+.sline.withx{display:flex; align-items:center; justify-content:center; gap:2px; max-width:none; white-space:nowrap}
+.sline .xsm{width:24px; height:24px; flex:none}
 .mwin.compact .big{width:124px; height:124px; gap:2px}
 .mwin.compact .big svg{width:36px; height:36px}
 .mwin.compact .big .bl{font-size:13px}
@@ -133,28 +178,6 @@ button,input,select{font:inherit;color:inherit}
 .bar{width:200px; height:3px; margin-top:10px; position:relative; overflow:hidden; border-radius:1.5px}
 .bar::before{content:""; position:absolute; left:0; right:0; top:1px; height:1px; background:var(--text-secondary); opacity:.5}
 .bar i{position:absolute; top:0; left:0; height:3px; border-radius:1.5px; background:var(--accent)}
-.bar.ind i{width:30%; animation:ind 1.6s linear infinite}
-@keyframes ind{from{left:-30%} to{left:100%}}
-@media (prefers-reduced-motion: reduce){ .bar.ind i{animation:none; width:40%} }
-
-/* Message slot (InfoBar) */
-.ib{width:100%; display:flex; gap:10px; padding:12px; border-radius:6px; border:1px solid var(--card-stroke); margin-top:16px; text-align:left; color:var(--text)}
-.mwin.compact .ib{margin-top:12px; padding:10px 12px}
-.ib.info{background:var(--info-bg)} .ib.warning{background:var(--warning-bg)} .ib.error{background:var(--error-bg)} .ib.success{background:var(--success-bg)}
-.ib-ic{flex:none; margin-top:1px; display:flex}
-.ib.info .ib-ic{color:var(--accent)} .ib.warning .ib-ic{color:var(--warning-fg)} .ib.error .ib-ic{color:var(--error-fg)} .ib.success .ib-ic{color:var(--success-fg)}
-.ib-b{flex:1; min-width:0}
-.ib-t{font-weight:600; font-size:14px; line-height:20px}
-.ib-m{font-size:13px; line-height:18px; margin-top:2px}
-.ib-a{display:flex; flex-wrap:wrap; gap:8px 12px; margin-top:10px; align-items:center}
-.ib .x{margin:-4px -4px 0 0}
-.steps{margin-top:6px; display:flex; flex-direction:column; gap:2px}
-.stp{display:flex; gap:8px; align-items:center; font-size:13px; line-height:18px}
-.stp svg{flex:none}
-.stp.done{color:var(--text-secondary)} .stp.done svg{color:var(--success-fg)}
-.stp.cur{font-weight:600} .stp.cur svg{color:var(--accent)}
-.stp.pend{color:var(--text-secondary)} .stp.pend svg{color:var(--text-disabled)}
-.howto{font-size:12px; line-height:17px; color:var(--text-secondary); margin-top:8px}
 
 /* Controls */
 .btn{height:32px; padding:0 12px; border-radius:4px; border:1px solid var(--control-stroke); background:var(--card-bg); font-size:14px; cursor:pointer; white-space:nowrap; display:inline-flex; align-items:center; justify-content:center; gap:8px}
@@ -176,7 +199,7 @@ button,input,select{font:inherit;color:inherit}
 .sw::after{content:""; position:absolute; top:3px; left:3px; width:12px; height:12px; border-radius:6px; background:var(--text-secondary); transition:left .12s ease-out}
 .sw.on{background:var(--accent); border-color:var(--accent)}
 .sw.on::after{left:22px; top:2px; width:14px; height:14px; border-radius:7px; background:var(--on-accent)}
-.btn:focus-visible,.ibtn:focus-visible,.sw:focus-visible,.seg button:focus-visible,.tile:focus-within,.cap:focus-visible,.menu-btn:focus-visible,.link:focus-visible{outline:2px solid var(--text); outline-offset:2px}
+.btn:focus-visible,.ibtn:focus-visible,.sw:focus-visible,.seg button:focus-visible,.tile:focus-within,.cap:focus-visible,.link:focus-visible{outline:2px solid var(--text); outline-offset:2px}
 .field{flex:1; min-width:0; height:32px; padding:0 10px; border-radius:4px; border:1px solid var(--control-stroke); border-bottom-color:var(--text-secondary); background:var(--card-bg); font-size:14px; outline:none}
 .field::placeholder{color:var(--text-secondary)}
 .field:focus{border-bottom:2px solid var(--accent)}
@@ -268,12 +291,15 @@ select.combo{height:32px; padding:0 8px; border-radius:4px; border:1px solid var
 .mo.sel::before{content:""; position:absolute; left:0; top:10px; bottom:10px; width:3px; border-radius:1.5px; background:var(--accent)}
 .mo .ck{flex:none; width:16px; color:var(--accent)}
 
-.tlabel{font-size:14px; line-height:20px; font-weight:600; margin-bottom:8px}
+.tlabel{font-size:14px; line-height:20px; font-weight:600; margin-bottom:8px; display:flex; align-items:center; justify-content:space-between}
+.tlabel .ibtn{width:28px; height:28px; margin:-4px -4px -4px 0}
+.tlabel .ibtn:disabled{color:var(--text-disabled); cursor:default; background:none}
 .tiles{display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:8px}
 .tile{position:relative; border:1px solid var(--control-stroke); border-radius:6px; background:var(--card-bg-secondary); padding:8px 4px 8px 10px; min-height:56px; display:flex; flex-direction:column; justify-content:center; min-width:0}
 .tile .top{display:flex; align-items:center; gap:7px; min-width:0; padding-right:24px}
 .tile .tn{font-size:14px; line-height:20px; font-weight:600; min-width:0}
-.tile .tr{font-size:12px; line-height:16px; color:var(--text-secondary); padding-left:15px; padding-right:4px}
+.tile .tr{font-size:12px; line-height:16px; color:var(--text-secondary); padding-left:15px; padding-right:4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.tile .tr[title]{cursor:help}
 .tile .rm{position:absolute; top:4px; right:4px; width:24px; height:24px; border-radius:4px}
 .tile.plus{align-items:center; justify-content:center; cursor:pointer; border-style:dashed; background:transparent; color:var(--text-secondary); padding:8px; flex-direction:row; gap:6px; font-size:13px}
 .tile.plus:hover{background:var(--subtle-hover); color:var(--text)}
@@ -308,12 +334,6 @@ select.combo{height:32px; padding:0 8px; border-radius:4px; border:1px solid var
 .clock{text-align:right; line-height:15px; padding:0 4px; font-variant-numeric:tabular-nums}
 .tray-tip{font-size:12px; padding:6px 10px; background:var(--menu-bg); border:1px solid var(--frame-stroke); border-radius:4px; color:var(--text); align-self:flex-end}
 
-/* ---------- Screen preview ---------- */
-.screen{position:relative; background:var(--wall); border:6px solid #1b1b1b; outline:1px solid var(--frame-stroke); border-radius:6px; overflow:hidden; box-sizing:content-box}
-.screen .tb{position:absolute; left:0; right:0; bottom:0; background:var(--taskbar); border-top:1px solid var(--frame-stroke)}
-.screen .mini{position:absolute; transform-origin:0 0; pointer-events:none}
-.screen .mini .win{box-shadow:0 0 0 1px var(--frame-stroke)}
-.screen .mini.max .win{border-radius:0; border:0}
 .scaled{transform-origin:0 0}
 </style>
 </head>
@@ -321,13 +341,13 @@ select.combo{height:32px; padding:0 8px; border-radius:4px; border:1px solid var
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><clipPath id="roadclip"><rect x="1" y="1" width="30" height="30" rx="8"/></clipPath></defs></svg>
 
 <div class="mockbar">
-  <h1>Raasta, round 4: one Connect button, Preferences in its own window</h1>
-  <p>The main window is fixed at 360×520 (360×420 when the screen's work area is under 560 px tall) and holds only the logo, ≡, the Connect button, the state, one line naming the sites, and one message slot when there is something to act on. ≡ opens Preferences in its own resizable window: Method, Sites, General. Below 900 px wide it is one column; from 900 px Method sits left of Sites and General (the site list stays collapsed). It can be resized from 420×400 to 1000×900, and opens maximized when the work area is under 560 px tall. Connect, ≡, the mode switch, Add, Remove, Choose ▾, the test-site tiles and the switches all work.</p>
+  <h1>Raasta: the UI standard</h1>
+  <p>The one mock for building Raasta and for auditing the build (UI-SPEC holds the same words). Pick a state, or press Continue on First start to watch setup run into Connected. Everything inside the windows works: Connect, the three icon buttons (the dot is the reminder), the grey links, Choose ▾ (with None), the test-site tiles, the site list and every setting.</p>
   <div class="ctrl-line" id="states"><span class="lbl">State</span></div>
   <div class="ctrl-line" id="phases" hidden><span class="lbl">Setup step</span></div>
   <div class="ctrl-line" id="themes"><span class="lbl">Theme</span></div>
-  <div class="ctrl-line" id="accents"><span class="lbl">Accent</span></div>
-  <div class="ctrl-line" id="mscreens"><span class="lbl">Main window screen</span></div>
+  <div class="ctrl-line" id="accents" hidden><span class="lbl">Windows accent</span></div>
+  <div class="ctrl-line" id="mscreens"><span class="lbl">Screen</span></div>
   <div class="ctrl-line" id="psizes"><span class="lbl">Preferences</span></div>
 </div>
 <div class="stage" id="stage"></div>
@@ -337,6 +357,8 @@ select.combo{height:32px; padding:0 8px; border-radius:4px; border:1px solid var
 const P = {
   power:'<path d="M10 3v6.5M6.2 5.6a6 6 0 1 0 7.6 0"/>',
   menu:'<path d="M3.5 6h13M3.5 10h13M3.5 14h13"/>',
+  rank:'<path d="M3 16.5h14"/><path d="M4.5 16.5V12h3.5v4.5M8 16.5V7.5h4v9M12 16.5v-6h3.5v6"/>',
+  gear:'<circle cx="10" cy="10" r="2.6"/><circle cx="10" cy="10" r="5.2"/><path d="M10 2.8v2M10 15.2v2M2.8 10h2M15.2 10h2M4.9 4.9l1.4 1.4M13.7 13.7l1.4 1.4M4.9 15.1l1.4-1.4M13.7 6.3l1.4-1.4"/>',
   globe:'<circle cx="10" cy="10" r="7"/><path d="M3 10h14M10 3c1.9 2 2.9 4.4 2.9 7S11.9 15 10 17c-1.9-2-2.9-4.4-2.9-7S8.1 5 10 3z"/>',
   check:'<circle cx="10" cy="10" r="7"/><path d="m7 10.2 2 2 4-4.2"/>',
   tick:'<path d="m5 10.5 3.2 3.2L15 6.8"/>',
@@ -350,6 +372,10 @@ const P = {
   chevD:'<path d="m6 8 4 4 4-4"/>', chevU:'<path d="m6 12 4-4 4 4"/>', chevR:'<path d="m8 6 4 4-4 4"/>',
   folder:'<path d="M3 6v9a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8a1 1 0 0 0-1-1h-6L8.5 5H4a1 1 0 0 0-1 1z"/>',
   clock:'<circle cx="10" cy="10" r="7"/><path d="M10 6v4l2.6 1.6"/>',
+  bell:'<path d="M5.5 13.5V9a4.5 4.5 0 0 1 9 0v4.5l1.5 1.5H4z"/><path d="M8.5 16.5a1.6 1.6 0 0 0 3 0"/>',
+  refresh:'<path d="M15.5 10a5.5 5.5 0 1 1-1.6-3.9"/><path d="M14.2 3.6v2.8h-2.8"/>',
+  shield:'<path d="M10 2.8 4 5.2v4.3c0 3.6 2.5 6.5 6 7.7 3.5-1.2 6-4.1 6-7.7V5.2z"/><path d="m7.4 10.1 1.8 1.8 3.4-3.6"/>',
+  palette:'<path d="M10 3a7 7 0 0 0 0 14c1 0 1.5-.6 1.5-1.4 0-1.2-1-1.6-1-2.6 0-.8.6-1.3 1.4-1.3H14a3 3 0 0 0 3-3C17 5.6 13.9 3 10 3z"/><circle cx="6.5" cy="9" r=".9" fill="currentColor"/><circle cx="9" cy="6.2" r=".9" fill="currentColor"/><circle cx="12.6" cy="6.6" r=".9" fill="currentColor"/>',
   start:'<rect x="3" y="3" width="6" height="6" rx="1"/><rect x="11" y="3" width="6" height="6" rx="1"/><rect x="3" y="11" width="6" height="6" rx="1"/><rect x="11" y="11" width="6" height="6" rx="1"/>',
   fallback:'<path d="M4 7h11.5l-3-3M16 13H4.5l3 3"/>',
   window:'<rect x="3" y="4" width="14" height="12" rx="1.5"/><path d="M3 7.5h14"/>',
@@ -376,45 +402,49 @@ function bars(n, tone){
 
 /* ---------- Content ---------- */
 const STATES = [
-  ['first','First start'],['off','Off'],['connecting','Connecting'],['fallingback','Connecting, falling back'],
-  ['connected','Connected'],['somefail','Connected, some sites fail'],['switched','Switched'],['failing','Trouble, all failing'],['troubleoff','Trouble, switching off'],
-  ['offline','No internet'],['rerank','Searching'],['conflict','Conflict'],
-  ['err-download','Setup: couldn’t download'],['err-av','Setup: antivirus'],['err-damaged','Setup: damaged'],
-  ['nobypass','No bypass needed'],['notests','No test sites']
+  ['first','First start'],['off','Off'],['connecting','Connecting'],['fallingback','Connecting, trying another method'],
+  ['connected','Connected'],['somefail','Some test sites don’t open'],['failing','No method works'],
+  ['offline','No internet'],['rerank','Searching'],['conflict','Another bypass app'],
+  ['err-download','Couldn’t download'],['err-av','Antivirus removed a file'],['err-damaged','Files damaged'],
+  ['nobypass','Not needed'],['notests','No test sites'],['notsetup','Not set up']
 ];
-const PHASES = [['consent','Driver notice'],['download','Downloading'],['verify','Verifying'],['rank','Finding the best method'],['ready','Ready']];
+const PHASES = [['consent','Driver notice'],['verify','Checking the files'],['quick','Finding a method that works'],['download','Downloading (repair only)']];
 const ACCENTS = [['blue','Windows blue','#0067c0'],['salmon','Salmon','#e8a598'],['green','Green','#107c10'],['purple','Purple','#8764b8']];
 const TASKBAR = 48;
-/* [key, label, physical W, physical H, scale] */
+/* Screens: [key, label, W, H]. A work area under 560 px tall gives the compact main window and a maximized Preferences. */
 const MSCREENS = [
-  ['480','854×480 at 100%',854,480,1],
-  ['768','1366×768 at 100%',1366,768,1],
-  ['1080','1920×1080 at 100%',1920,1080,1],
-  ['1080-125','1920×1080 at 125%',1920,1080,1.25],
-  ['1440-125','2560×1440 at 125%',2560,1440,1.25],
-  ['2160-150','3840×2160 at 150%',3840,2160,1.5],
-  ['2160-100','3840×2160 at 100%',3840,2160,1]
+  ['normal','Normal (1920×1080)',1920,1080],
+  ['small','Small (854×480): compact',854,480]
 ];
-/* Preferences sizes: [key, label, logical w, logical h (null = maximized), screen W, H, scale] */
+/* Preferences widths: [key, label, w, h]. Resizable from 420×400 to 1000×900; two columns from 900 px. */
 const PSIZES = [
-  ['min','420×400 (minimum)',420,400,1920,1080,1],
-  ['720','720×600',720,600,1920,1080,1],
-  ['max','1000×900 (maximum)',1000,900,1920,1080,1],
-  ['480p','On an 854×480 screen (opens maximized)',null,null,854,480,1]
+  ['min','Narrow (420×400)',420,400],
+  ['max','Wide (1000×900), two columns',1000,900]
 ];
-const SHORT = {'www.deviantart.com':'DeviantArt','x.com':'X','www.youtube.com':'YouTube','discord.com':'Discord'};
-const KNOWN_BLOCKED = ['deviantart','x.com','twitter.com','pixiv','wixmp','reddit'];
+const SHORT = {'www.google.com':'Google','www.youtube.com':'YouTube','discord.com':'Discord','x.com':'X',
+  'www.wikipedia.org':'Wikipedia','archlinux.org':'Arch Linux','www.deviantart.com':'DeviantArt','proton.me':'Proton'};
+const KNOWN_BLOCKED = ['deviantart','proton','wixmp'];
+/* Demo only: sites the mock pretends no method can open, and why. The build learns this from its own probes
+   (a fake DNS answer, or no connection at all), never from a list. */
+const DEMO_WHY = [['telegram','addr'],['1337x','dns'],['piratebay','dns'],['torrent','dns']];
+/* Demo only: an added site with "down" in its name answers 503, to show a site's own error. */
+const DEMO_CODE = [['down',503]];
+/* Defaults (owner, 2026-12-14): six that open in Pakistan, as guards, and two that are blocked but openable. */
 const DEF_TESTS = [
-  {d:'www.deviantart.com', blocked:true,  ms:182},
-  {d:'x.com',              blocked:true,  ms:620},
+  {d:'www.google.com',     blocked:false, ms:64},
   {d:'www.youtube.com',    blocked:false, ms:340},
-  {d:'discord.com',        blocked:false, ms:71}
+  {d:'discord.com',        blocked:false, ms:71},
+  {d:'x.com',              blocked:false, ms:120},
+  {d:'www.wikipedia.org',  blocked:false, ms:150},
+  {d:'archlinux.org',      blocked:false, ms:290},
+  {d:'www.deviantart.com', blocked:true,  ms:182, code:403},
+  {d:'proton.me',          blocked:true,  ms:260}
 ];
 const DEF_LISTS = {
   except: [{d:'www.hbl.com'},{d:'www.nadra.gov.pk'},{d:'www.meezanbank.com'}],
   only:   [{d:'images-wixmp-ed30a86b8c4ca887773594c2.wixmp.com'},{d:'st.deviantart.net'}]
 };
-/* Ranked methods: the 7 named rows from the brief, then the rest of the 40. fails = test sites it didn't open in the last search. */
+/* Ranked methods: 7 named rows, then the rest of the 33. fails = test sites it didn't open in the last search. */
 const STRATS = [
   {g:'PTCL', n:'fake (md5)', ms:182, fails:[]},
   {g:'PTCL', n:'hostfakesplit (md5)', ms:195, fails:[]},
@@ -422,104 +452,70 @@ const STRATS = [
   {g:'PTCL', n:'fakedsplit (md5)', ms:251, fails:[]},
   {g:'kinlay0', n:'EXP2', ms:540, fails:[]},
   {g:'kinlay0', n:'SIMPLE FAKE ALT3', ms:210, fails:['www.deviantart.com']},
-  {g:'zapret2', n:'multisplit', fails:['www.deviantart.com','x.com']}
+  {g:'zapret2', n:'multisplit', fails:['www.deviantart.com','proton.me']}
 ];
-for(let k=8; k<=40; k++) STRATS.push({g: k%3===0 ? 'zapret2' : 'kinlay0', n:`catalogue method ${k}`,
-  fails: k<20 ? ['x.com'] : [23,31,37].includes(k) ? ['www.deviantart.com','x.com','www.youtube.com'] : ['www.deviantart.com','x.com']});
+for(let k=8; k<=33; k++) STRATS.push({g: k%3===0 ? 'zapret2' : 'kinlay0', n:`catalogue method ${k}`,
+  fails: k<20 ? ['proton.me'] : [23,31,37].includes(k) ? ['www.deviantart.com','proton.me','www.youtube.com'] : ['www.deviantart.com','proton.me']});
 
 const S = {
-  state:'connected', phase:'consent', theme:'auto', accent:'blue', mscreen:'1080', psize:'min', prefs:true,
+  state:'first', phase:'consent', theme:'auto', accent:'blue', sysAccent:false, rankAge:'never', remind:'15', mscreen:'normal', psize:'min', prefs:true,
   pinned:null, fallback:true, mode:'except', listOpen:false, about:false, dd:false, adding:false, addMsg:null,
-  appScale:1, scalePending:null, fading:false, dialog:null, howto:false, rechecking:false, rechecked:false, details:false, searchFrom:'on', fbBefore:true, pickNote:null, startWin:false, every:'5 minutes',
+  appScale:1, scalePending:null, fading:false, dialog:null, howto:false, searchFrom:'on', fbBefore:true, pickNote:null, startWin:false, every:'1 hour',
   tests: DEF_TESTS.map(x=>({...x})), lists:{except:DEF_LISTS.except.map(x=>({...x})), only:DEF_LISTS.only.map(x=>({...x}))},
   notes:{}, msg:null
 };
 
 const short = d => SHORT[d] || d;
 const fullname = i => `${STRATS[i].g} ${STRATS[i].n}`;
-const ON_STATES = ['connecting','fallingback','connected','somefail','switched','failing','troubleoff','offline','notests'];
-const ready = () => S.state==='first' && S.phase==='ready';
-const live = () => ON_STATES.includes(S.state) || ready();
+const ON_STATES = ['connecting','fallingback','connected','somefail','failing','offline','notests'];
+const live = () => ON_STATES.includes(S.state);
 const isErr = () => S.state.startsWith('err-');
-const setupPending = () => (S.state==='first' && S.phase!=='ready') || isErr() || S.state==='notsetup';
-const searching = () => S.state==='rerank' || (S.state==='first' && S.phase==='rank');
-function inUse(){ if(S.pinned!==null) return S.pinned; return S.state==='switched' ? 1 : 0; }
+const setupPending = () => S.state==='first' || isErr() || S.state==='notsetup';
+const searching = () => S.state==='rerank';
+function inUse(){ return S.pinned!==null ? S.pinned : 0; }
 function joinNames(a){ if(!a.length) return ''; if(a.length===1) return a[0]; return a.slice(0,-1).join(', ') + ' and ' + a[a.length-1]; }
-const blockedNames = () => joinNames(S.tests.filter(t=>t.blocked).map(t=>short(t.d))) || 'Your sites';
-const allTestNames = () => joinNames(S.tests.map(t=>short(t.d))) || 'Your sites';
-const plural = (names) => names.includes(' and ') ? 'are' : 'is';
 
 /* ---------- Main window: the front ---------- */
+/* The main window has two layouts and no bubbles:
+   - the round button, the state, and an optional grey line or grey link;
+   - a panel where the button can't do anything: an icon (or the setup ring), a title, one sentence and the action.
+   Both end with the dock: Find the best method, Test sites and Preferences as icon buttons (not on the driver notice). */
 function front(){
-  const bn = blockedNames();
   const A = (t, act, cls='') => ({t, act, cls});
   const s = S.state;
+  const P = (icon, tone, title, text, acts=[], extra={}) => ({panel:{icon, tone, title, text, acts, ...extra}});
   if(s==='first'){
-    if(S.phase==='consent') return {st:'Setting up', line:'Raasta needs a network driver first', btn:'dis',
-      msg:{kind:'info', title:'Raasta needs a network driver', text:'Raasta uses WinDivert, a free Windows driver, to change how your web traffic leaves this PC. Some antivirus apps warn about it. Nothing is downloaded until you continue.', acts:[A('Continue','consent','accent'), A('Not now','notnow')]}};
-    if(S.phase==='ready') return {st:'Connected', line:`${bn} open`, btn:'on'};
-    const L = {download:['Downloading the engine · <span class="num">3.1 of 9.9 MB</span>', 31], verify:['Checking the files', null], rank:['Finding the best method · <span class="num">12 of 40</span> tested', 30]}[S.phase];
-    return {st:'Setting up', line:L[0], btn:'busydis', prog: L[1]===null ? 'ind' : L[1], msg:{kind:'info', title:'Only this once, about 5–8 minutes', text:'Blocked sites won’t open until it finishes. You can close this window.', steps:true}};
+    if(S.phase==='consent') return P('shield','info','Raasta needs a network driver',
+      'Raasta uses WinDivert, a free Windows driver, to change how your web traffic leaves this PC. Some antivirus apps warn about it. Nothing changes until you continue.',
+      [A('Continue','consent','accent'), A('Not now','notnow')]);
+    const L ={download:['Downloading the engine · <span class="num">3.1 of 9.9 MB</span>', 31], verify:['Checking the files', null], quick:['Finding a method that works · <span class="num">3</span> tried', 9]}[S.phase];
+    return P(null,'info','Setting up', L[0], [], {ring: L[1]===null ? 'ind' : L[1]});
   }
   switch(s){
-    case 'off': return {st:'Off', line:`Turn on to open ${bn}`, btn:'off'};
-    case 'connecting': return {st:'Connecting…', line:'', btn:'busy', prog:'ind'};
-    case 'fallingback': return {st:'Connecting…', line:'Trying another method', btn:'busy', prog:'ind'};
-    case 'connected': case 'somefail': { const pf = currentFails();
-      if(!pf.length) return {st:'Connected', line:`${bn} open`, btn:'on'};
-      const opens = S.tests.filter(t=>t.blocked && !pf.includes(t.d)).map(t=>short(t.d)), fn = joinNames(pf.map(short));
-      const verb = pf.length>1 ? 'don’t' : 'doesn’t';
-      return {st:'Connected', line: opens.length ? `${joinNames(opens)} open` : 'Raasta is on', btn:'on',
-        msg:{kind:'warning', title:'Not all your test sites open', text: S.rechecking ? 'Checking your sites again…' : `${S.rechecked ? 'Checked again: ' : ''}${fn} ${verb} open with this method`,
-          acts:[{t: S.rechecking ? 'Checking…' : 'Try again', act:'recheck', cls:'', dis:S.rechecking}, A('Find the best method','askfind','accent')]}}; }
-    case 'notsetup': return {st:'Not set up', line:'Raasta needs the driver to work', btn:'dis', msg:{acts:[A('Set up now','setup','accent')]}};
-    case 'switched': return {st:'Connected', line:`${bn} open again · method switched`, btn:'on'};
-    case 'failing': return {st:'Sites don’t open', line:`${bn} ${plural(bn)} blocked again`, btn:'on',
-      msg:{kind:'warning', title:'Your provider may have changed how it blocks', text:'None of the methods that worked open your sites now.', acts:[A('Find the best method','askfind','accent')]}};
-    case 'troubleoff': return {st:'Sites don’t open', line:'DeviantArt is blocked again', btn:'on',
-      msg:{kind:'warning', title:'Automatic switching is off', text:'Raasta is waiting for you before it changes the method.', acts:[A('Try the next method','trynext','accent')]}};
-    case 'offline': return {st:'No internet', line:'Raasta will try again when you’re back online', btn:'on',
-      msg:{kind:'info', title:'No internet connection', text:'Check your Wi-Fi or cable. Raasta last worked at 18:44.'}};
-    case 'rerank': return {st:'Searching…', line:'<span class="num">17 of 40</span> methods tested · about 4 min left', btn:'busydis', prog:42.5,
-      msg:{kind:'info', title:'Protection is off while it searches', text: S.searchFrom==='off' ? 'Raasta stays off afterwards.' : 'Raasta turns back on with the best method.', acts:[A('Cancel','cancelfind')]}};
-    case 'conflict': return {st:'Can’t connect', line:'Another bypass app is running', btn:'dis',
-      msg:{kind:'error', title:'zapret2-gui is running', text:'Raasta can’t start while it does.', acts:[A('Stop it for me','askstop','accent')], howto:true}};
-    case 'err-download': return {st:'Not installed', line:'Couldn’t download the engine', btn:'dis',
-      msg:{kind:'error', title:'Check your internet', text:'Raasta couldn’t reach GitHub to download the engine. Nothing was changed.', acts:[A('Retry','retry','accent')]}};
-    case 'err-av': return {st:'Not installed', line:'Your antivirus removed a file Raasta needs', btn:'dis',
-      msg:{kind:'error', title:'Allow Raasta in your antivirus', text:'Restore the file from quarantine, then press Retry.', acts:[A('Retry','retry','accent')], details:'The file is WinDivert64.sys, the network driver Raasta uses.'}};
-    case 'err-damaged': return {st:'Not installed', line:'The download was damaged', btn:'dis',
-      msg:{kind:'error', title:'Nothing was changed', text:'Press Retry to download it again.', acts:[A('Retry','retry','accent')]}};
-    case 'nobypass': return {st:'Not needed', line:`${allTestNames()} already open without Raasta`, btn:'off', label:'Turn on anyway',
-      msg:{kind:'info', title:'Your sites already open on this connection', text:'Turning Raasta on won’t change anything for them.'}};
-    case 'notests': return {st:'On', line:'Not checked: no test sites', btn:'on',
-      msg:{kind:'warning', title:'Add a test site so Raasta can check it’s working', acts:[A('Add test sites','gotests','accent')]}};
+    case 'off': return {st:'Off', line:'', btn:'off', find:true};
+    case 'connecting': return {st:'Connecting…', line:'', btn:'busy'};
+    case 'fallingback': return {st:'Connecting…', line:'Trying another method', btn:'busy'};
+    case 'connected': case 'somefail': { if(S.pinned===NONE) return {st:'On', line:'', btn:'on', note:'No method chosen'};
+      if(!currentFails().length) return {st:'Connected', line:'', btn:'on', find:true};
+      return {st:'Connected', line:'', btn:'on', note:'Some test sites don’t open', find:true}; }
+    /* Every method that worked has failed (with or without automatic switching): as above, and the search always shows. */
+    case 'failing': return {st:'Connected', line:'', btn:'on', note:'Some test sites don’t open', find:true, findAlways:true};
+    case 'notsetup': return P('shield','dis','Not set up', 'Raasta needs the driver to work.', [A('Set up now','setup','accent')]);
+    case 'offline': return {st:'No internet', line:'Raasta will try again when you’re back online', btn:'on'};
+    case 'rerank': return {st:'Searching…', line:'<span class="num">17 of 33</span> methods tested · about 4 min left', btn:'busydis', label:'', arc:51.5, cancel:true};
+    case 'conflict': return P('warn','error','Another bypass app is running', 'zapret2-gui is running. Raasta can’t start while it does.',
+      [A('Stop it for me','askstop','accent')], {howto:true});
+    case 'err-download': return P('error','error','Couldn’t download the engine', 'Check your internet, then try again. Nothing was changed.', [A('Retry','retry','accent')]);
+    case 'err-av': return P('error','error','Your antivirus removed a file', 'Restore WinDivert64.sys from quarantine, then press Retry.', [A('Retry','retry','accent')]);
+    case 'err-damaged': return P('error','error','The engine files are damaged', 'Nothing was changed. Retry downloads them again.', [A('Retry','retry','accent')]);
+    case 'nobypass': return {st:'Not needed', line:'', btn:'off', label:'Turn on anyway', note:'Your test sites already open'};
+    case 'notests': return {st:'On', line:'', btn:'on', note:'Not checked: add test sites', noteAct:'gotests'};
   }
-}
-function infobar(m){
-  if(!m.title) return `<div class="ib-only">${(m.acts||[]).map(a=>`<button class="btn ${a.cls}" data-act="${a.act}">${a.t}</button>`).join('')}</div>`;
-  const icn = {info:'info', warning:'warn', error:'error', success:'check'}[m.kind];
-  let steps = '';
-  if(m.steps){
-    const order = ['download','verify','rank'], idx = order.indexOf(S.phase);
-    steps = `<div class="steps">` + [['Download the engine'],['Check the files'],['Find the best method']].map(([t],i)=>{
-      const st = i<idx ? 'done' : i===idx ? 'cur' : 'pend';
-      return `<div class="stp ${st}">${ic(st==='done'?'check':st==='cur'?'dotc':'circle',16)}<span>${t}</span></div>`;
-    }).join('') + `</div>`;
-  }
-  const acts = (m.acts||[]).map(a=>`<button class="btn ${a.cls}" data-act="${a.act}" ${a.dis?'disabled':''}>${a.t}</button>`).join('')
-    + (m.howto ? `<button class="link" data-act="howto">${S.howto?'Hide the steps':'How to stop it yourself'}</button>` : '')
-    + (m.details ? `<button class="link" data-act="details">${S.details?'Hide details':'Details'}</button>` : '');
-  return `<div class="ib ${m.kind}" role="status"><span class="ib-ic">${ic(icn)}</span><div class="ib-b"><div class="ib-t">${m.title}</div>${m.text?`<div class="ib-m">${m.text}</div>`:''}${steps}
-    ${acts?`<div class="ib-a">${acts}</div>`:''}
-    ${m.details && S.details ? `<div class="howto">${m.details}</div>` : ''}
-    ${m.howto && S.howto ? `<div class="howto">In Task Manager, open Details, select <b>winws.exe</b> and press End task.</div>` : ''}</div>
-    ${m.dismiss?`<button class="ibtn x" title="Dismiss" data-act="${m.dismiss}">${ic('x',16)}</button>`:''}</div>`;
 }
 function dialogHtml(where){
   if(!S.dialog || S.dialog.where!==where) return '';
   const D = {
-    find: ['Find the best method?', live() ? 'Blocked sites won’t open for about 5–8 minutes while Raasta tests 40 methods. Raasta turns back on with the best one when it finishes.' : 'Raasta tests 40 methods, about 5–8 minutes. Protection is off while it searches. Raasta stays off afterwards.', 'Find the best method', 'dofind'],
+    find: ['Find the best method?', live() ? 'Raasta tests 33 methods, about 5–10 minutes. Meanwhile blocked sites won’t open, and other sites may drop for a few seconds now and then. Raasta turns back on with the best one when it finishes.' : 'Raasta tests 33 methods, about 5–10 minutes. Other sites may drop for a few seconds now and then. Raasta stays off afterwards.', 'Find the best method', 'dofind'],
     stop: ['Stop zapret2-gui?', 'This ends zapret2-gui’s engine. zapret2-gui itself stays installed. Then Raasta connects.', 'Stop it and connect', 'dostop']
   }[S.dialog.kind];
   return `<div class="smoke"><div class="dlg" role="dialog" aria-modal="true" aria-label="${D[0]}"><div class="dlg-b"><h4>${D[0]}</h4><p>${D[1]}</p></div>
@@ -529,21 +525,57 @@ function mainWin(compact, isLive){
   const f = front();
   const kind = f.btn;
   const on = kind==='on', busy = kind==='busy', dis = kind==='dis' || kind==='busydis';
-  const label = f.label || (on ? 'Disconnect' : busy ? 'Cancel' : 'Connect');
+  const label = f.label !== undefined ? f.label : (on ? 'Disconnect' : busy ? 'Cancel' : 'Connect');
   const act = f.btnAct || (on || busy ? 'disconnect' : 'connect');
-  const prog = f.prog === undefined ? '' : f.prog==='ind' ? `<div class="bar ind"><i></i></div>` : `<div class="bar"><i style="width:${f.prog}%"></i></div>`;
-  return `<div class="win mwin ${compact?'compact':''} ${isLive&&S.fading?'fading':''}" style="zoom:${S.appScale}" ${isLive?'data-live="main"':''}>
+  const arc = f.arc === undefined ? '' : f.arc==='ind' ? `<span class="arc ind"></span>` : `<span class="arc" style="--p:${f.arc}"></span>`;
+  const canFind = !!S.tests.length;
+  /* The dot on Find the best method follows Preferences › "Remind me to find the best method": Always; after
+     7/15/30 days without using Raasta (and before the first full ranking); Never. It always shows when no method works. */
+  const findDue = S.remind==='always' || (S.remind!=='never' && S.rankAge!=='recent');
+  /* The reminder is a dot on the first icon button. The button is always there, enabled only where a search can start. */
+  const canRank = !!f.find && canFind;
+  const due = canRank && (findDue || f.findAlways);
+  /* Each button: an icon with a short caption under it (owner, 2026-12-14); the full name is the tooltip. */
+  const cb = (icon, title, aria, act, cap1, extra='', dis=false, after='') =>
+    `<button class="dbtn" title="${title}" aria-label="${aria}" data-act="${act}" ${extra} ${dis?'disabled':''}><span class="dic">${ic(icon,20)}${after}</span><span class="dcap">${cap1}</span></button>`;
+  const dock = S.state==='first' && S.phase==='consent' ? '' : `<div class="dock">
+      ${cb('rank','Find the best method',`Find the best method${due?', recommended':''}`,'askfind','Best method','',!canRank, due?'<span class="dot"></span>':'')}
+      ${cb('globe','Test sites','Test sites','opentests','Test sites')}
+      ${cb('gear','Preferences','Preferences','openprefs','Preferences',`aria-pressed="${S.prefs}"`)}
+    </div>`;
+  const note = f.note ? `<button class="link homenote" data-act="${f.noteAct||'opentests'}">${f.note} ${ic('chevR',14)}</button>` : '';
+  const cancel = f.cancel ? `<button class="ibtn xsm" title="Cancel the search" aria-label="Cancel the search" data-act="cancelfind">${ic('x',14)}</button>` : '';
+  const head = `<div class="win mwin ${compact?'compact':''} ${isLive&&S.fading?'fading':''}" style="zoom:${S.appScale}" ${isLive?'data-live="main"':''}>
     <div class="tbar">${logo(20)}<span class="name">Raasta</span><span class="sp"></span>
-      <button class="menu-btn" title="Preferences" aria-label="Open Preferences" aria-expanded="${S.prefs}" data-act="openprefs">${ic('menu',18)}</button>
-      <button class="cap" title="Minimize" aria-label="Minimize">${ic('min',14,'',1)}</button><button class="cap close" title="Close" aria-label="Close">${ic('close',14,'',1)}</button></div>
+      <button class="cap" title="Minimize" aria-label="Minimize">${ic('min',14,'',1)}</button><button class="cap close" title="Close" aria-label="Close">${ic('close',14,'',1)}</button></div>`;
+  if(f.panel){
+    const p = f.panel;
+    const top = p.ring !== undefined
+      ? `<div class="ring">${p.ring==='ind' ? '<span class="arc ind"></span>' : `<span class="arc" style="--p:${p.ring}"></span>`}</div>`
+      : `<div class="pic ${p.tone}">${ic(p.icon,32,'',1.4)}</div>`;
+    const acts = p.acts.map(a=>`<button class="btn ${a.cls}" data-act="${a.act}">${a.t}</button>`).join('');
+    return `${head}
+    <div class="front"><div class="panel">
+      ${top}
+      <div class="state">${p.title}</div>
+      <div class="ptext">${p.text}</div>
+      ${acts ? `<div class="pacts">${acts}</div>` : ''}
+      ${p.howto ? `<button class="link homenote" data-act="howto">${S.howto?'Hide the steps':'How to stop it yourself'}</button>` : ''}
+      ${p.howto && S.howto ? `<div class="ptext">In Task Manager, open Details, select <b>winws.exe</b> and press End task.</div>` : ''}
+      ${dock}
+    </div></div>
+    ${isLive ? dialogHtml('main') : ''}
+  </div>`;
+  }
+  return `${head}
     <div class="front">
       <div class="grp">
-        <button class="big ${on?'on':''} ${busy?'busy':''}" ${dis?'disabled':''} data-act="${act}" aria-label="${label}">${ic('power',44,'',1.4)}<span class="bl">${label}</span></button>
+        <div class="bigw"><button class="big ${on?'on':''} ${busy?'busy':''} ${f.arc!==undefined?'arcd':''}" ${dis?'disabled':''} data-act="${act}" aria-label="${label||f.st}">${ic('power',44,'',1.4)}${label?`<span class="bl">${label}</span>`:''}</button>${arc}</div>
         <div class="state">${f.st}</div>
-        ${f.line ? `<div class="sline">${f.line}</div>` : ''}
-        ${prog}
+        ${f.line ? `<div class="sline ${cancel?'withx':''}"><span>${f.line}</span>${cancel}</div>` : ''}
+        ${note}
+        ${dock}
       </div>
-      ${f.msg ? infobar(f.msg) : ''}
     </div>
     ${isLive ? dialogHtml('main') : ''}
   </div>`;
@@ -551,26 +583,26 @@ function mainWin(compact, isLive){
 
 /* ---------- Preferences ---------- */
 function testsBaseline(){ return S.tests.filter(t=>!t.added); }
+const NONE = -1;   /* "None" in Choose ▾: Raasta stays on and runs no method. */
 function effFails(i){
+  if(i===NONE) return S.tests.filter(t=>t.blocked).map(t=>t.d);
   if(S.state==='somefail' && i===inUse()) return ['www.deviantart.com'];
-  if(S.state==='switched' && i===0) return ['www.deviantart.com'];
-  if(S.state==='failing' && i<5) return ['www.deviantart.com','x.com'];
+  if(S.state==='failing' && i<5) return ['www.deviantart.com','proton.me'];
   return STRATS[i].fails;
 }
 function failsOf(i){ const base = testsBaseline(); return effFails(i).filter(d=>base.some(t=>t.d===d)); }
-function currentFails(){ return (['connected','somefail'].includes(S.state) || ready()) ? failsOf(inUse()).filter(d=>S.tests.some(t=>t.d===d && t.blocked)) : []; }
+function currentFails(){ return ['connected','somefail'].includes(S.state) ? failsOf(inUse()).filter(d=>S.tests.some(t=>t.d===d && t.blocked)).concat(S.tests.filter(t=>t.why && !t.checking).map(t=>t.d)) : []; }
 function methodResult(i){
   const base = testsBaseline(); const N = base.length;
   if(!N) return {ok:false, txt:'Not checked: no test sites'};
   const f = effFails(i).filter(d=>base.some(t=>t.d===d));
   if(!f.length) return {ok:true, txt:`Opens all ${N}`};
-  return {ok:false, txt:`Opens ${N-f.length} of ${N} · ${joinNames(f.map(short))} blocked`};
+  return {ok:false, txt:`Opens ${N-f.length} of ${N} · ${joinNames(f.map(short))} ${f.length>1?'don’t':'doesn’t'} open`};
 }
 function sigFor(ms){ return ms<200 ? [3,'ok','Fast'] : ms<500 ? [2,'warn','A little slow'] : [1,'err','Slow']; }
 const latCls = ms => 'lat-' + sigFor(ms)[1];
 function rankOrder(){
   const ids = STRATS.map((_,i)=>i);
-  if(S.state==='switched' && S.pinned===null){ ids.splice(0,1); ids.splice(4,0,0); }
   const pass = ids.filter(i=>methodResult(i).ok), fail = ids.filter(i=>!methodResult(i).ok);
   return {pass, fail};
 }
@@ -610,36 +642,48 @@ function sitesCard(two){
 
 function usingInfo(){
   const s = S.state, i = inUse();
+  if(i===NONE && !searching() && !setupPending()) return {lab:'Using', nm:'None', n:0, tone:'dis', words:'No bypass'};
   const noM = {lab:'Using', nm:'No method yet', n:0, tone:'dis', words:'Available after setup'};
-  if(setupPending() && !(S.state==='first' && S.phase==='rank')) return noM;
+  if(setupPending()) return noM;
   if(searching()) return {lab:'Using', nm:'None while searching', n:0, tone:'dis', words:'Searching'};
   const nm = fullname(i), ms = STRATS[i].ms || 230;
   if(['off','nobypass','conflict'].includes(s)) return {lab:'Will use', nm, n:0, tone:'dis', words:'Off'};
   if(s==='connecting' || s==='fallingback') return {lab:'Using', nm: s==='fallingback' ? fullname(1) : nm, n:0, tone:'dis', words:'Checking…'};
   if(s==='offline') return {lab:'Using', nm, n:0, tone:'dis', words:'No internet'};
-  if(s==='failing' || s==='troubleoff') return {lab:'Using', nm, n:0, tone:'err', words:'Blocked'};
+  if(s==='failing') return {lab:'Using', nm, n:0, tone:'err', words:'Doesn’t open your sites'};
   if(s==='notests') return {lab:'Using', nm, n:0, tone:'dis', words:'Not checked'};
   const pf = currentFails();
-  if(pf.length){ const N = testsBaseline().length; return {lab:'Using', nm, n:0, tone:'dis', words:`Opens ${N-pf.length} of ${N}`}; }
+  if(pf.length){ const N = testsBaseline().length + S.tests.filter(t=>t.added && !t.checking).length; return {lab:'Using', nm, n:0, tone:'dis', words:`Opens ${N-pf.length} of ${N}`}; }
   const [n,tone,w] = sigFor(ms);
   return {lab:'Using', nm, n, tone, cls:'lat-'+tone, words:`${w} · <span class="num">${ms} ms</span>`};
 }
 function tileResult(t){
   const s = S.state;
-  const canFind = !setupPending() && s!=='conflict' && S.tests.length>0;
-  const BL = {x:true, txt: canFind ? 'Blocked · <button class="link" data-act="askfind">Find the best method</button>' : 'Blocked', err:true};
-  if(t.checking || (S.rechecking && t.blocked)) return {dot:'checking', txt:'Checking…'};
-  if(setupPending() && !searching()) return {dot:'idle', txt:'Not checked yet'};
+  /* A tile says whether the site opens right now, and why not when it doesn't.
+     No "Opens without Raasta", and no Find the best method link on the tile. */
+  /* Any HTTP answer means Raasta got through (403 included: CloudFront answers 403 to quick repeat requests), so
+     the tile shows the code. A 5xx is the site's own error: still through, but the tile says so. */
+  /* One short line per tile (the dot or × already says whether it opens); hovering the line shows the full sentence. */
+  const BL = {x:true, err:true, txt:'Connection cut', tip:'Doesn’t open: the connection was cut after it started. Another method may open it.'};
+  const code = t.code || 200;
+  const OK = v => code >= 500
+    ? {dot:'lat-warn', cls:'lat-warn', txt:`Site error · <span class="num">${code}</span>`, tip:`The site answered HTTP ${code}: it has a problem of its own. Raasta got through, so this counts as open.`}
+    : {dot:latCls(v), cls:latCls(v), txt:`Opens · <span class="num">${code} · ${v} ms</span>`, tip:`Opens. The site answered HTTP ${code} in ${v} ms. Any answer, 403 included, means Raasta got through.`};
+  if(t.checking) return {dot:'checking', txt:'Checking…'};
+  if(setupPending() && !searching()) return t.checked ? (t.blocked ? BL : OK(t.ms||240)) : {dot:'idle', txt:'Not checked yet'};
   if(s==='offline') return {dot:'idle', txt:'No internet'};
-  if(!t.blocked) return {dot:'okring', txt:`Opens without <span style="white-space:nowrap">Raasta · <span class="num ${latCls(t.ms||240)}">${t.ms||240} ms</span></span>`};
+  /* A site no method can open still fails, and its tile says why (owner, 2026-12-14). Raasta learns it from its
+     own probes: a fake DNS answer, or no connection at all while other sites connect. */
+  if(t.why) return t.why==='dns'
+    ? {x:true, err:true, txt:'DNS block', tip:'Doesn’t open: your provider gives a false address for this site. No method can fix this.'}
+    : {x:true, err:true, txt:'No connection', tip:'Doesn’t open: no connection at all. The site may be down, or its address is blocked. No method can fix this.'};
+  if(!t.blocked) return OK(t.ms||240);
   if(searching()) return {dot:'checking', txt:'Being tested'};
   if(s==='connecting' || s==='fallingback') return {dot:'checking', txt:'Checking…'};
   const ms = t.ms || 240;
   if(s==='failing') return BL;
-  const OK = v => ({dot:latCls(v), cls:latCls(v), txt:`Opens · <span class="num">${v} ms</span>`});
-  if(s==='troubleoff') return t.d==='www.deviantart.com' ? BL : OK(ms);
   if(currentFails().includes(t.d)) return BL;
-  if(live()) return OK(s==='switched'?ms+13:ms);
+  if(live()) return OK(ms);
   return BL;
 }
 function methodCard(){
@@ -648,11 +692,13 @@ function methodCard(){
   const noTests = !S.tests.length;
   const canFind = !setupPending() && S.state!=='conflict' && !noTests;
   const canChoose = !setupPending() && !searching();
+  /* Check now: probes every test site once (without a bypass when none is running). Not while connecting or searching. */
+  const canCheck = !noTests && !searching() && !['connecting','fallingback'].includes(S.state);
   let findPart;
   if(searching()){
-    const txt = S.state==='rerank' ? '<span class="num">17 of 40</span> methods tested · about 4 min left' : '<span class="num">12 of 40</span> methods tested · about 5 min left';
-    const pct = S.state==='rerank' ? 42.5 : 30;
-    findPart = `<div class="acts"><button class="btn" data-act="cancelfind" ${S.state==='rerank'?'':'disabled'}>Cancel</button></div>
+    const txt = '<span class="num">17 of 33</span> methods tested · about 4 min left';
+    const pct = 51.5;
+    findPart = `<div class="acts"><button class="btn" data-act="cancelfind">Cancel</button></div>
       <div class="srch">${txt}<div class="bar"><i style="width:${pct}%"></i></div></div>`;
   } else {
     findPart = `<div class="acts"><button class="btn accent" data-act="askfind" ${canFind?'':'disabled'}>Find the best method</button>
@@ -662,7 +708,7 @@ function methodCard(){
   let tiles = S.tests.map(t=>{
     const r = tileResult(t);
     return `<div class="tile"><div class="top">${r.x ? `<span class="bx">${ic('x',12,'',2)}</span>` : `<span class="dot ${r.dot}"></span>`}<span class="tn clip" title="${t.d}">${short(t.d)}</span></div>
-      <div class="tr ${r.err?'err':''} ${r.cls||''}">${r.txt}</div>
+      <div class="tr ${r.err?'err':''} ${r.cls||''}" ${r.tip?`title="${r.tip}"`:''}>${r.txt}</div>
       <button class="ibtn rm" title="Remove ${t.d}" aria-label="Remove ${t.d}" data-act="tremove" data-d="${t.d}">${ic('x',14)}</button></div>`;
   }).join('');
   tiles += S.adding
@@ -674,7 +720,7 @@ function methodCard(){
       ${pinned?`<div class="pinned"><span class="badge">Pinned</span><button class="link" data-act="unpin">Unpin</button></div>`:''}</div>
       <span class="sig ${u.cls || (u.tone==='err'?'tone-err':'')}">${bars(u.n,u.tone)}<span>${u.words}</span></span></div>
       ${S.pickNote && S.pinned===S.pickNote.i ? `<div class="pnote" role="status"><span>This method doesn’t open ${joinNames(S.pickNote.fails.map(short))}.</span><button class="btn sm" data-act="keep">Keep</button><button class="btn sm" data-act="undo">Undo</button></div>` : ''}</div>
-    <div class="blk"><div class="tlabel">Test sites</div>${noT}<div class="tiles">${tiles}</div></div>
+    <div class="blk"><div class="tlabel"><span>Test sites</span><button class="ibtn" title="Check now" aria-label="Check the test sites now" data-act="checknow" ${canCheck?'':'disabled'}>${ic('refresh',16)}</button></div>${noT}<div class="tiles">${tiles}</div></div>
     <div class="blk">${findPart}</div>
     <div class="row"><span class="ic">${ic('fallback')}</span><div class="txt"><div class="t">Switch automatically if it stops working</div>${S.pinned!==null?'<div class="d">Off while a method is pinned</div>':''}</div>
       <button class="sw ${S.fallback?'on':''}" role="switch" aria-checked="${S.fallback}" aria-label="Switch automatically if it stops working" data-act="fallback" ${S.pinned!==null?'disabled':''}></button></div>
@@ -696,14 +742,22 @@ function dropdown(){
   };
   return `<div class="dd" role="listbox" aria-label="Ranked methods">
     ${pass.length?`<div class="dd-h">Open all your test sites (${pass.length})</div>${pass.map(item).join('')}`:''}
-    ${fail.length?`<div class="dd-h">Don’t open all of them (${fail.length})</div>${fail.map(item).join('')}`:''}</div>`;
+    ${fail.length?`<div class="dd-h">Don’t open all of them (${fail.length})</div>${fail.map(item).join('')}`:''}
+    <div class="dd-h">No method</div>
+    <button class="mo ${S.pinned===NONE?'sel':''}" role="option" aria-selected="${S.pinned===NONE}" data-act="pick" data-i="${NONE}">
+      <span class="rk"></span><span class="txt"><span class="t" style="display:block">None</span><span class="d" style="display:block">Raasta stays on but changes nothing</span></span>
+      <span></span><span class="ck">${S.pinned===NONE?ic('tick',16):''}</span></button></div>`;
 }
 function generalCard(){
   return `<h3 class="sec">General</h3><div class="card">
     <div class="row"><span class="ic">${ic('start')}</span><div class="txt"><div class="t">Start with Windows</div></div>
       <button class="sw ${S.startWin?'on':''}" role="switch" aria-checked="${S.startWin}" aria-label="Start with Windows" data-act="startwin"></button></div>
+    <div class="row"><span class="ic">${ic('palette')}</span><div class="txt"><div class="t">Use the Windows accent colour</div></div>
+      <button class="sw ${S.sysAccent?'on':''}" role="switch" aria-checked="${S.sysAccent}" aria-label="Use the Windows accent colour" data-act="sysaccent"></button></div>
     <div class="row"><span class="ic">${ic('clock')}</span><div class="txt"><div class="t">Check every</div></div>
-      <select class="combo" name="every" aria-label="Check every" data-field="every">${['1 minute','5 minutes','15 minutes','30 minutes'].map(o=>`<option ${o===S.every?'selected':''}>${o}</option>`).join('')}</select></div>
+      <select class="combo" name="every" aria-label="Check every" data-field="every">${['15 minutes','30 minutes','1 hour','2 hours','3 hours'].map(o=>`<option ${o===S.every?'selected':''}>${o}</option>`).join('')}</select></div>
+    <div class="row"><span class="ic">${ic('bell')}</span><div class="txt"><div class="t">Remind me to find the best method</div><div class="d">When Raasta hasn’t been used for a while</div></div>
+      <select class="combo" name="remind" aria-label="Remind me to find the best method" data-field="remind">${[['always','Always'],['7','After 7 days'],['15','After 15 days'],['30','After 30 days'],['never','Never']].map(([v,l])=>`<option value="${v}" ${v===S.remind?'selected':''}>${l}</option>`).join('')}</select></div>
     <div class="row stack"><span class="ic">${ic('zoom')}</span><div class="txt"><div class="t">Size of Raasta</div><div class="d">Makes the text and windows bigger or smaller.</div>${S.scalePending!==null?'<div class="d" style="color:var(--text)">Raasta’s windows will reopen at the new size. The connection stays on.</div>':''}</div>
       <div class="ctl"><select class="combo scale" name="scale" aria-label="Size of Raasta" data-field="scale">${SCALES.map(v=>{ const fit = !!mainFit(v); const cur = S.scalePending!==null ? S.scalePending : S.appScale; return `<option value="${v}" ${v===cur?'selected':''} ${fit?'':'disabled'}>${fmtK(v)}${v===1?' (default)':''}${fit?'':' (too big for this screen)'}</option>`; }).join('')}</select>${S.scalePending!==null?'<button class="btn accent" data-act="applyscale">Apply</button>':''}</div></div>
     <div class="row click" role="button" tabindex="0"><span class="ic">${ic('folder')}</span><div class="txt"><div class="t">Open config folder</div></div><span class="tone-sec" style="display:flex">${ic('chevR',16)}</span></div>
@@ -715,24 +769,24 @@ function generalCard(){
 /* App scale: everything in both windows is multiplied by k (CSS zoom on the window). */
 const SCALES = [0.9, 1, 1.1, 1.25, 1.5];
 const fmtK = k => `${k}×`;
+function work(){ const [, , SW, SH] = MSCREENS.find(x=>x[0]===S.mscreen); return {W:SW, H:SH - TASKBAR}; }
+/* The main window: 360 wide; its height fits the content, at most 520, or 420 (compact) when the work area is under 560. */
 function mainFit(k){
-  const z = MSCREENS.find(x=>x[0]===S.mscreen); const [, , SW, SH, sc] = z;
-  const workW = SW/sc, workH = SH/sc - TASKBAR;
-  if(360*k > workW) return null;
-  if(520*k + 40 <= workH) return {compact:false, wh:520};
-  if(420*k <= workH) return {compact:true, wh:420};
+  const w = work();
+  if(360*k > w.W) return null;
+  if(520*k + 40 <= w.H) return {compact:false, wh:520};
+  if(420*k <= w.H) return {compact:true, wh:420};
   return null;
 }
+/* Preferences: the chosen size, or maximized (filling the work area) when the work area is under 560 px tall. */
 function prefSize(){
-  const z = PSIZES.find(x=>x[0]===S.psize);
-  const [, label, w, h, SW, SH, sc] = z;
-  const k = S.appScale, max = w===null;
-  const workW = Math.round(SW/sc), workH = Math.round(SH/sc) - TASKBAR;
-  const W = max ? workW : Math.min(workW, Math.round(w*k)), H = max ? workH : Math.min(workH, Math.round(h*k));
-  return {label, W, H, iw: W/k, ih: H/k, bw:w, bh:h, k, max, SW, SH, sc};
+  const [, label, w, h] = PSIZES.find(x=>x[0]===S.psize);
+  const k = S.appScale, wa = work(), max = wa.H < 560;
+  const W = max ? wa.W : Math.min(wa.W, Math.round(w*k)), H = max ? wa.H : Math.min(wa.H, Math.round(h*k));
+  return {label: max ? 'maximized on a small screen' : label, W, H, iw: W/k, ih: H/k, k};
 }
 function prefsWin(isLive){
-  const {iw:W, ih:H, max, k} = prefSize();
+  const {iw:W, ih:H, k} = prefSize(), max = work().H < 560;
   const two = W >= 900;
   const cols = two
     ? `<div class="pcols"><div>${methodCard()}</div><div>${sitesCard(true)}${generalCard()}</div></div>`
@@ -749,15 +803,15 @@ function prefsWin(isLive){
 function tray(){
   const s = S.state, on = live();
   const why = s==='rerank' ? 'searching…' : s==='conflict' ? 'stop zapret2-gui first' : setupPending() ? 'setup not finished' : '';
-  const ok = ['connected','switched','somefail'].includes(s) || ready();
-  const some = currentFails().length>0;
-  const warn = ['failing','troubleoff'].includes(s), err = s==='conflict' || isErr();
+  const ok = ['connected','somefail'].includes(s);
+  const some = currentFails().length>0 || s==='failing';
+  const err = s==='conflict' || isErr();
   const g = s==='notests' ? {bg:'var(--accent)', p:'<path d="M3.5 6h5"/>', tip:'On (not checked)'}
+    : S.pinned===NONE && ok ? {bg:'var(--accent)', p:'<path d="M3.5 6h5"/>', tip:'On (no method)'}
     : s==='offline' ? {bg:'var(--text-secondary)', p:'<path d="m3.6 3.6 4.8 4.8"/>', tip:'No internet'}
     : s==='notsetup' ? {bg:'var(--text-secondary)', p:'<path d="m3.6 3.6 4.8 4.8"/>', tip:'Not set up'}
     : some ? {bg:'var(--warning-fg)', p:'<path d="M6 3v3.6M6 8.6v.1"/>', tip:'Connected, some sites don’t open'}
     : ok ? {bg:'var(--success-fg)', p:'<path d="m3.5 6.2 1.8 1.8 3.4-3.6"/>', tip:'Connected'}
-    : warn ? {bg:'var(--warning-fg)', p:'<path d="M6 3v3.6M6 8.6v.1"/>', tip:'Sites don’t open'}
     : err ? {bg:'var(--error-fg)', p:'<path d="M6 3v3.6M6 8.6v.1"/>', tip: s==='conflict'?'Can’t connect':'Not installed'}
     : live() || s==='rerank' || s==='first' ? {bg:'var(--accent)', p:'<path d="M3.5 6h5"/>', tip: s==='rerank'?'Searching':s==='first'?'Setting up':'Connecting'}
     : {bg:'var(--text-secondary)', p:'<path d="m3.6 3.6 4.8 4.8"/>', tip: s==='offline'?'No internet':s==='nobypass'?'Not needed':'Off'};
@@ -775,32 +829,6 @@ function tray(){
   </div>`;
 }
 
-/* ---------- Screen preview: window to scale on a screen outline ---------- */
-const PREVIEW_W = 440;
-function screenBox(SW, SH, sc, inner){
-  const k = PREVIEW_W / SW;
-  return `<div class="screen" style="width:${PREVIEW_W}px;height:${Math.round(SH*k)}px">${inner(k)}<div class="tb" style="height:${Math.max(2, TASKBAR*sc*k)}px"></div></div>`;
-}
-function mainScreen(){
-  const z = MSCREENS.find(x=>x[0]===S.mscreen); const [, label, SW, SH, sc] = z;
-  const workH = SH/sc - TASKBAR, fit = mainFit(S.appScale) || {compact:true, wh:420}, compact = fit.compact, wh = fit.wh, a = S.appScale;
-  const box = screenBox(SW, SH, sc, k => {
-    const f = sc*k, x = SW*k - (360*a+12)*f, y = Math.max(0, SH/sc - TASKBAR - 12 - wh*a)*f;
-    return `<div class="mini" style="left:${x}px;top:${y}px;transform:scale(${f})">${mainWin(compact,false)}</div>`;
-  });
-  return {compact, wh, html:`<div class="frame"><div class="frame-cap"><b>Main window on a ${label} screen</b> (to scale; placed above the tray). Work area <span class="num">${Math.round(SW/sc)}×${Math.round(workH)}</span> logical px, so the ${compact?'<b>compact</b>':'normal'} layout is used: <span class="num">360×${wh} at ${fmtK(a)} = ${Math.round(360*a)}×${Math.round(wh*a)}</span> logical = <b class="num">${Math.round(360*a*sc)}×${Math.round(wh*a*sc)} px</b> at ${Math.round(sc*100)}%.</div>${box}</div>`};
-}
-function prefsScreen(){
-  const {label, W, H, iw, ih, bw, bh, k, max, SW, SH, sc} = prefSize();
-  const box = screenBox(SW, SH, sc, k => {
-    const f = sc*k;
-    const x = max ? 0 : (SW/sc - W)/2*f, y = max ? 0 : Math.max(0,(SH/sc - TASKBAR - H)/2)*f;
-    return `<div class="mini ${max?'max':''}" style="left:${x}px;top:${y}px;transform:scale(${f})">${prefsWin(false)}</div>`;
-  });
-  const scr = `${SW}×${SH} at ${Math.round(sc*100)}%`;
-  return `<div class="frame"><div class="frame-cap"><b>Preferences ${max?'maximized ':''}on a ${scr} screen</b> (to scale${max?'; fills the work area':'; centred'}). <span class="num">${max ? `${Math.round(iw)}×${Math.round(ih)}` : `${bw}×${bh}`} at ${fmtK(k)} = ${W}×${H}</span> logical${!max && (W<Math.round(bw*k) || H<Math.round(bh*k)) ? ' (limited to the work area)' : ''} = <b class="num">${Math.round(W*sc)}×${Math.round(H*sc)} px</b> at ${Math.round(sc*100)}% · ${iw>=900?'two columns':'one column'}.</div>${box}</div>`;
-}
-
 /* ---------- Render ---------- */
 function keepScroll(fn){
   const q = sel => document.querySelector(sel);
@@ -814,29 +842,27 @@ function keepScroll(fn){
 }
 function render(){
   keepScroll(()=>{
-    const ms = mainScreen();
+    const ms = mainFit(S.appScale) || {compact:true, wh:420};
     const p = prefSize();
     const availW = Math.max(400, document.documentElement.clientWidth - 48);
     const prefsScale = Math.min(1, availW / (p.W + 2));
     const prefs1 = S.prefs
-      ? `<div class="frame"><div class="frame-cap"><b>Preferences, ${p.label}</b> · <span class="num">${p.W}×${p.H}</span> logical px at ${fmtK(p.k)}${prefsScale<1?` · shown at ${Math.round(prefsScale*100)}% to fit this page`:' · shown at 1:1'}. Its own window: close it with ×; ≡ opens it again.</div>
+      ? `<div class="frame"><div class="frame-cap"><b>Preferences</b> · ${p.label} · <span class="num">${p.W}×${p.H}</span>${prefsScale<1?` · shown at ${Math.round(prefsScale*100)}% to fit this page`:''}</div>
          <div style="width:${Math.round((p.W+2)*prefsScale)}px;height:${Math.round((p.H+2)*prefsScale)}px"><div class="scaled" style="transform:scale(${prefsScale})">${prefsWin(true)}</div></div></div>`
-      : `<div class="frame"><div class="frame-cap"><b>Preferences is closed.</b> Press ≡ in the main window to open it.</div></div>`;
+      : `<div class="frame"><div class="frame-cap"><b>Preferences is closed.</b> Press the gear in the main window to open it.</div></div>`;
     document.getElementById('stage').innerHTML =
-      `<div class="band-t">At 1:1</div>
-       <div class="band">
-         <div class="frame"><div class="frame-cap"><b>Main window</b> · <span class="num">360×${ms.wh} at ${fmtK(S.appScale)} = ${Math.round(360*S.appScale)}×${Math.round(ms.wh*S.appScale)}</span>${ms.compact?' (compact, for a work area under 560 px tall)':''} · fixed size, no maximize</div>${mainWin(ms.compact,true)}</div>
-         <div class="frame"><div class="frame-cap">Tray menu and icon</div>${tray()}</div>
+      `<div class="band">
+         <div class="frame"><div class="frame-cap"><b>Main window</b> · 360 wide, height fits the content (at most <span class="num">${ms.wh}</span>${ms.compact?', compact':''})</div>${mainWin(ms.compact,true)}</div>
+         <div class="frame"><div class="frame-cap"><b>Tray</b> · menu, icon and tooltip</div>${tray()}</div>
          ${prefs1}
-       </div>
-       <div class="band-t">On the screen, to scale</div>
-       <div class="band">${ms.html}${S.prefs?prefsScreen():''}</div>`;
+       </div>`;
   });
   const mark = (id, v) => document.querySelectorAll(`#${id} .pill[data-v]`).forEach(b=>b.setAttribute('aria-pressed', b.dataset.v===v));
   mark('states', S.state); mark('phases', S.phase); mark('themes', S.theme); mark('accents', S.accent); mark('mscreens', S.mscreen); mark('psizes', S.psize);
   document.getElementById('popen').setAttribute('aria-pressed', S.prefs);
   document.getElementById('popen').textContent = S.prefs ? 'Open' : 'Closed';
   document.getElementById('phases').hidden = S.state!=='first';
+  document.getElementById('accents').hidden = !S.sysAccent;
   placeDropdown();
   if(S.adding){ const f = document.querySelector('[data-live=prefs] [data-field=test]'); if(f && document.activeElement!==f) f.focus(); }
 }
@@ -855,16 +881,13 @@ function placeDropdown(){
 /* ---------- State changes ---------- */
 let timer = null;
 function setState(v){
-  clearTimeout(timer); S.state=v; S.dialog=null; S.howto=false; S.details=false; S.dd=false; S.pickNote=null; S.rechecking=false; S.rechecked=false;
+  clearTimeout(timer); S.state=v; S.dialog=null; S.howto=false; S.dd=false; S.pickNote=null;
   if(v==='notests') S.tests = [];
   else if(!S.tests.length) S.tests = DEF_TESTS.map(x=>({...x}));
   if(v==='nobypass') S.tests.forEach(t=>t.blocked=false);
   else S.tests.forEach(t=>{ const d = DEF_TESTS.find(x=>x.d===t.d); if(d) t.blocked = d.blocked; });
   if(['first','rerank','notsetup'].includes(v) || isErr()){ if(S.pinned!==null) S.fallback = S.fbBefore; S.pinned=null; }
-  if(S.pinned===null){
-    if(v==='troubleoff') S.fallback = false;
-    if(v==='failing' || v==='switched' || v==='fallingback') S.fallback = true;
-  }
+  if(S.pinned===null && v==='fallingback') S.fallback = true;
   render();
 }
 function connectFlow(){ setState('connecting'); timer = setTimeout(()=>setState(S.tests.length?'connected':'notests'), 1800); }
@@ -896,8 +919,10 @@ function testAdd(raw){
   if(!d){ S.addMsg = {kind:'err', text:'That doesn’t look like a site address. Try something like www.reddit.com.'}; return render(); }
   if(S.tests.some(t=>t.d===d)){ S.addMsg = {kind:'info', text:`${d} is already a test site.`}; return render(); }
   if(S.mode==='except' && S.lists.except.some(x=>x.d===d)){ S.addMsg = {kind:'err', text:`${d} is in Leave these alone. Remove it there first.`}; return render(); }
-  const blocked = KNOWN_BLOCKED.some(k=>d.includes(k));
-  const t = {d, blocked, ms:240, added:true, checking:true};
+  const why = (DEMO_WHY.find(([k])=>d.includes(k))||[])[1];
+  const blocked = !!why || KNOWN_BLOCKED.some(k=>d.includes(k));
+  const code = (DEMO_CODE.find(([k])=>d.includes(k))||[])[1];
+  const t = {d, blocked, why, code, ms:240, added:true, checking:true};
   S.tests.push(t); S.adding=false; S.addMsg=null;
   if(S.state==='notests') S.state='connected';
   render();
@@ -919,10 +944,14 @@ function pills(id, list, fn){
   });
 }
 pills('states', STATES, v=>{ if(v==='rerank') S.searchFrom='on'; setState(v); });
-pills('phases', PHASES, v=>{S.phase=v; render();});
+pills('phases', PHASES, v=>{clearTimeout(timer); S.phase=v; render();});
 pills('themes', [['auto','Follow system'],['light','Light'],['dark','Dark']], v=>{ S.theme=v; if(v==='auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme=v; render(); });
-pills('accents', ACCENTS, v=>{ S.accent=v; if(v==='blue') delete document.documentElement.dataset.accent; else document.documentElement.dataset.accent=v; render(); });
-pills('mscreens', MSCREENS.map(([v,l])=>[v,l]), v=>{S.mscreen=v; if(!mainFit(S.appScale)) S.appScale = SCALES.filter(x=>mainFit(x)).pop() || 1; if(S.scalePending!==null && (!mainFit(S.scalePending) || S.scalePending===S.appScale)) S.scalePending = null; render();});
+/* The accent is the brand crimson. The "Windows accent" pills stand in for the Windows colour and show only while
+   Preferences › "Use the Windows accent colour" is on. */
+function applyAccent(){ const d = document.documentElement.dataset; if(!S.sysAccent) d.accent='brand'; else if(S.accent==='blue') delete d.accent; else d.accent=S.accent; }
+pills('accents', ACCENTS, v=>{ S.accent=v; applyAccent(); render(); });
+applyAccent();
+pills('mscreens',MSCREENS.map(([v,l])=>[v,l]), v=>{S.mscreen=v; if(!mainFit(S.appScale)) S.appScale = SCALES.filter(x=>mainFit(x)).pop() || 1; if(S.scalePending!==null && (!mainFit(S.scalePending) || S.scalePending===S.appScale)) S.scalePending = null; render();});
 (function(){
   const el = document.getElementById('psizes');
   const b = document.createElement('button'); b.className='pill'; b.id='popen'; b.onclick=()=>{ S.prefs=!S.prefs; S.dd=false; render(); }; el.appendChild(b);
@@ -942,20 +971,21 @@ stage.addEventListener('click', e=>{
     case 'pclose': S.prefs = false; S.dd=false; break;
     case 'connect': connectFlow(); return;
     case 'disconnect': setState('off'); return;
-    case 'consent': S.phase='download'; break;
+    case 'consent': S.phase='verify'; render();
+      timer = setTimeout(()=>{ S.phase='quick'; render(); timer = setTimeout(()=>{ S.rankAge='never'; setState('connected'); }, 2500); }, 1200); return;
     case 'notnow': setState('notsetup'); return;
     case 'setup': S.phase='consent'; setState('first'); return;
-    case 'details': S.details = !S.details; break;
+    case 'opentests': S.prefs = true; render();
+      { const b = document.querySelector('[data-live=prefs] .tiles'); if(b) b.closest('.blk').scrollIntoView({block:'nearest'}); } return;
     case 'gotests': S.prefs = true; S.adding = true; S.addMsg = null; render();
       { const b = document.querySelector('[data-live=prefs] .tiles'); if(b) b.closest('.blk').scrollIntoView({block:'nearest'}); } return;
     case 'askfind': S.dialog = {kind:'find', where}; S.dd=false; break;
     case 'askstop': S.dialog = {kind:'stop', where}; break;
     case 'closedlg': S.dialog = null; break;
     case 'dofind': S.searchFrom = live() ? 'on' : 'off'; setState('rerank');
-      timer = setTimeout(()=>setState(S.searchFrom==='on' ? 'connected' : 'off'), 8000); return;
+      timer = setTimeout(()=>{ S.rankAge='recent'; setState(S.searchFrom==='on' ? 'connected' : 'off'); }, 8000); return;
     case 'dostop': connectFlow(); return;
     case 'cancelfind': setState(S.searchFrom==='on' ? 'connected' : 'off'); return;
-    case 'trynext': setState('connecting'); timer = setTimeout(()=>setState('switched'), 1800); return;
     case 'howto': S.howto = !S.howto; break;
     case 'retry': S.phase='download'; setState('first'); return;
     case 'mode': S.mode = t.dataset.v; S.msg=null; break;
@@ -963,7 +993,7 @@ stage.addEventListener('click', e=>{
     case 'ladd': listAdd(t.parentElement.querySelector('.field').value); return;
     case 'lremove': S.lists[S.mode] = S.lists[S.mode].filter(x=>x.d!==t.dataset.d); S.msg=null; break;
     case 'dd': S.dd = !S.dd; break;
-    case 'pick': { const i=+t.dataset.i, prev=S.pinned, f=failsOf(i);
+    case 'pick': { const i=+t.dataset.i, prev=S.pinned, f = i===NONE ? [] : failsOf(i);
       if(prev===null) S.fbBefore = S.fallback;
       S.pinned = i; S.fallback = false; S.dd = false;
       S.pickNote = f.length ? {i, prev, fails:f} : null; break; }
@@ -973,21 +1003,24 @@ stage.addEventListener('click', e=>{
       setTimeout(()=>{ S.appScale = S.scalePending; S.scalePending = null; S.fading = true; render(); S.fading = false;
         requestAnimationFrame(()=>requestAnimationFrame(()=>document.querySelectorAll('[data-live]').forEach(w=>w.classList.remove('fading')))); }, 100);
       return; }
-    case 'recheck': S.rechecking = true; render(); timer = setTimeout(()=>{ S.rechecking=false; S.rechecked=true; render(); }, 1500); return;
     case 'undo': { const prev = S.pickNote.prev; S.pinned = prev; if(prev===null) S.fallback = S.fbBefore; S.pickNote = null; break; }
     case 'unpin': S.pinned = null; S.fallback = S.fbBefore; S.pickNote = null; break;
     case 'tplus': S.adding = true; S.addMsg=null; break;
     case 'tcancel': S.adding = false; S.addMsg=null; break;
     case 'tadd': testAdd(t.parentElement.querySelector('.field').value); return;
     case 'tremove': testRemove(t.dataset.d); return;
+    case 'checknow': S.tests.forEach(x=>x.checking=true); render();
+      setTimeout(()=>{ S.tests.forEach(x=>{ x.checking=false; x.checked=true; }); render(); }, 1300); return;
     case 'restore': S.tests = DEF_TESTS.map(x=>({...x})); if(S.state==='notests') S.state='connected'; break;
-    case 'fallback': S.fallback = !S.fallback; if(!S.fallback && S.state==='failing') S.state='troubleoff'; else if(S.fallback && S.state==='troubleoff') S.state='failing'; break;
+    case 'fallback': S.fallback = !S.fallback; break;
     case 'startwin': S.startWin = !S.startWin; break;
+    case 'sysaccent': S.sysAccent = !S.sysAccent; applyAccent(); break;
     case 'about': S.about = !S.about; break;
   }
   render();
 });
 stage.addEventListener('change', e=>{ if(e.target.dataset.field==='every') S.every = e.target.value;
+  if(e.target.dataset.field==='remind'){ S.remind = e.target.value; render(); }
   if(e.target.dataset.field==='scale'){ const v = +e.target.value; S.scalePending = v===S.appScale ? null : v; render(); } });
 stage.addEventListener('keydown', e=>{
   if(e.key==='Enter' && e.target.dataset.field==='list') listAdd(e.target.value);

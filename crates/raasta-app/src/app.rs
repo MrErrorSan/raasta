@@ -6,12 +6,12 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Duration;
 
-use raasta_core::config::{self, Config, Mode, CHECK_MINUTES, UI_SCALES};
+use raasta_core::config::{self, Config, Mode, CHECK_MINUTES, REMIND_DAYS, UI_SCALES};
 use raasta_core::domains::{check_add, AddError};
 use slint::winit_030::WinitWindowAccessor;
 use slint::{ComponentHandle, LogicalSize, PhysicalPosition};
 
-use crate::view::{self, Model, Recheck, UiState};
+use crate::view::{self, Model, UiState};
 use crate::{platform, Dialog, Look, MainWindow, PrefsData, PrefsWindow, Tray};
 
 /// Everything the user can ask for. The controller implements these; the shell only routes them.
@@ -25,14 +25,16 @@ pub enum Action {
     NotNow,
     /// Not set up: Set up now (back to the driver notice).
     SetUp,
-    Recheck,
+    /// Check now (D-i): every test site, once, with the bypass that's on (or none).
+    CheckNow,
     /// Find the best method, confirmed in its dialog.
     FindBest,
-    TryNext,
     CancelSearch,
     /// Stop it for me, confirmed in its dialog: end the foreign engine, then connect.
     StopForeign,
     PickMethod(usize),
+    /// "None" in Choose ▾ (D-h).
+    PickNone,
     Unpin,
     Keep,
     Undo,
@@ -45,6 +47,9 @@ pub enum Action {
     RemoveSite(String),
     SetStartWithWindows(bool),
     SetCheckMinutes(u32),
+    /// Remind me to find the best method: `Some(0)` always, `None` never (QS6).
+    SetRemind(Option<u32>),
+    SetSystemAccent(bool),
     OpenConfigFolder,
     Quit,
 }
@@ -79,6 +84,9 @@ pub struct App {
     before_pin: Cell<(Option<usize>, bool)>,
     /// Before the first pin: the failing test sites, restored when the pin goes (sample path).
     failing_before: RefCell<Vec<String>>,
+    /// The work area's top and the main window's last placed height (physical px): as the height fits the content,
+    /// the bottom edge stays where it is, after a drag too (QS10).
+    main_fit: Cell<(i32, i32)>,
     /// The controller; `None` on the `--ui-state` sample path.
     pub ctl: RefCell<Option<crate::controller::Ctl>>,
 }
@@ -93,6 +101,7 @@ impl App {
             scheme,
             before_pin: Cell::new((None, true)),
             failing_before: RefCell::new(Vec::new()),
+            main_fit: Cell::new((0, 0)),
             ctl: RefCell::new(None),
         });
         app.apply_scale_factor();
@@ -104,11 +113,14 @@ impl App {
         let m = self.model.borrow();
         if let Some(ui) = self.main.borrow().as_ref() {
             ui.set_front(view::front(&m));
+            ui.set_system_accent(m.system_accent);
+            ui.set_prefs_open(self.prefs.borrow().is_some());
         }
         if let Some(ui) = self.prefs.borrow().as_ref() {
             view::render_prefs(ui, &m);
         }
         if let Some(tray) = self.tray.borrow().as_ref() {
+            tray.set_system_accent(m.system_accent);
             let (badge, tip, action, reason) = view::tray(&m);
             tray.set_image(crate::tray::icon(tray, badge, platform::taskbar_light()));
             tray.set_tip(tip.into());
@@ -153,13 +165,25 @@ impl App {
             ui.set_forced_scheme(self.scheme);
             ui.set_scale(k);
             ui.set_compact(compact);
-            // Above the tray, 12 px from the work area's corner.
-            let (pw, ph) = (360.0 * dpi * k, if compact { 420.0 } else { 520.0 } * dpi * k);
+            // Above the tray, 12 px from the work area's corner. The bottom edge stays there as the height fits the
+            // content (QS10).
+            ui.set_front(view::front(&self.model.borrow()));
+            let (pw, ph) = (360.0 * dpi * k, ui.get_fit() * dpi * k);
             let gap = 12.0 * dpi;
+            let ph = ph.round() as i32;
+            self.main_fit.set((y, ph));
             ui.window().set_position(PhysicalPosition::new(
                 x + w - (pw + gap) as i32,
-                (y + h - (ph + gap) as i32).max(y),
+                (y + h - gap as i32 - ph).max(y),
             ));
+            ui.on_fit_changed(|h| {
+                with(|a| {
+                    a.with_main(|ui| {
+                        let ph = h * ui.window().scale_factor();
+                        refit(ui, &a.main_fit, ph.round() as i32);
+                    })
+                })
+            });
             ui.on_button_pressed(|| {
                 with(|a| {
                     let look = view::front(&a.model.borrow()).look;
@@ -172,7 +196,6 @@ impl App {
             });
             ui.on_action(|id| with(|a| a.on_message(id.as_str())));
             ui.on_dialog_result(|id, ok| with(|a| a.on_dialog(id.as_str(), ok)));
-            ui.on_open_preferences(|| with(|a| a.show_prefs(false)));
             ui.on_minimize(|| with(|a| a.with_main(|ui| ui.window().set_minimized(true))));
             ui.on_close_window(|| with(|a| a.close_main()));
             ui.on_drag(|| {
@@ -199,6 +222,9 @@ impl App {
                 let Ok(w) = ui.window().winit_window().await else {
                     return;
                 };
+                // `fit-changed` fires only on changes: the first height comes from `fit`.
+                let ph = ui.get_fit() * ui.window().scale_factor();
+                with(|a| refit(&ui, &a.main_fit, ph.round() as i32));
                 w.focus_window();
                 if let Ok(slint::winit_030::winit::raw_window_handle::RawWindowHandle::Win32(h)) =
                     slint::winit_030::winit::raw_window_handle::HasWindowHandle::window_handle(&*w).map(|h| h.as_raw())
@@ -210,8 +236,8 @@ impl App {
         platform::efficiency::set_window_visible(true);
     }
 
-    /// Opens Preferences; `adding` opens the + Add tile's input (Add test sites).
-    pub fn show_prefs(self: &Rc<Self>, adding: bool) {
+    /// Opens Preferences; `tests` scrolls to the test-site tiles, and `adding` also opens the + Add tile's input.
+    pub fn show_prefs(self: &Rc<Self>, tests: bool, adding: bool) {
         if self.prefs.borrow().is_none() {
             let Ok(ui) = PrefsWindow::new() else {
                 log("Could not create the Preferences window");
@@ -242,6 +268,9 @@ impl App {
         if let Some(ui) = self.prefs.borrow().as_ref() {
             if adding {
                 ui.global::<PrefsData>().set_adding(true);
+            }
+            if tests || adding {
+                ui.global::<PrefsData>().set_show_tests(true);
             }
             let _ = ui.show();
             ui.window().set_minimized(false);
@@ -298,6 +327,8 @@ impl App {
             let _ = w.hide();
         }
         slint::Timer::single_shot(Duration::ZERO, move || drop(window));
+        // The Preferences button no longer looks pressed.
+        self.render();
         self.after_close();
     }
 
@@ -364,7 +395,7 @@ impl App {
                 app.show_main();
             }
             if prefs {
-                app.show_prefs(false);
+                app.show_prefs(false, false);
             }
         });
     }
@@ -372,19 +403,19 @@ impl App {
     // -------------------------------------------------------------------------------------------------------------
     // Actions
 
-    /// A message button in the main window.
+    /// A button or link in the main window: the panel's, the grey link, the dock and the search ×.
     fn on_message(self: &Rc<Self>, id: &str) {
         match id {
             "find" | "stop" => {
                 let d = view::dialog(&self.model.borrow(), id);
                 self.with_main(|ui| ui.set_dialog(d));
             }
-            "add-tests" => self.show_prefs(true),
+            "tests" => self.show_prefs(true, false),
+            "add-tests" => self.show_prefs(true, true),
+            "prefs" => self.show_prefs(false, false),
             "continue" | "retry" => self.on_action(Action::StartSetup),
             "not-now" => self.on_action(Action::NotNow),
             "set-up" => self.on_action(Action::SetUp),
-            "recheck" => self.on_action(Action::Recheck),
-            "try-next" => self.on_action(Action::TryNext),
             "cancel-search" => self.on_action(Action::CancelSearch),
             other => log(&format!("Unknown message action {other}")),
         }
@@ -422,7 +453,9 @@ impl App {
         let mut m = self.model.borrow_mut();
         match action {
             Action::Connect | Action::StopForeign => {
-                m.state = if m.tests.is_empty() {
+                m.state = if m.none_pinned {
+                    UiState::NoMethod
+                } else if m.tests.is_empty() {
                     UiState::NoTestSites
                 } else {
                     UiState::Connected
@@ -430,21 +463,17 @@ impl App {
                 m.failing.clear();
             }
             Action::Disconnect | Action::CancelConnect => m.state = UiState::Off,
-            Action::StartSetup => {
-                m.state = UiState::SetupDownload {
-                    done_mb: 3.1,
-                    total_mb: 9.9,
-                }
-            }
+            Action::StartSetup => m.state = UiState::SetupQuick { tried: 3, total: 33 },
             Action::NotNow => m.state = UiState::NotSetUp,
             Action::SetUp => m.state = UiState::SetupDriver,
-            Action::Recheck => m.state = UiState::SomeFail { recheck: Recheck::Done },
-            Action::TryNext => m.state = UiState::Switched,
+            // Sample path: the tiles already show a result.
+            Action::CheckNow => {}
             Action::FindBest => {
                 let from_on = m.state.live();
+                m.find_due = false;
                 m.state = UiState::Searching {
                     tested: 17,
-                    total: 40,
+                    total: 33,
                     minutes_left: 4,
                     from_on,
                 };
@@ -461,13 +490,31 @@ impl App {
                     self.before_pin.set((m.pinned, self.before_pin.get().1));
                 }
                 m.pinned = Some(i);
+                m.none_pinned = false;
                 m.pick_note = m
                     .methods
                     .get(i)
                     .is_some_and(|x| m.tests.iter().any(|t| x.fails.contains(&t.domain)));
                 pinned_failing(&mut m);
             }
+            Action::PickNone => {
+                if m.pinned.is_none() && !m.none_pinned {
+                    self.before_pin.set((None, m.fallback));
+                    *self.failing_before.borrow_mut() = m.failing.clone();
+                }
+                m.pinned = None;
+                m.none_pinned = true;
+                m.pick_note = false;
+                m.failing.clear();
+                if m.state.live() {
+                    m.state = UiState::NoMethod;
+                }
+            }
             Action::Unpin => {
+                if m.none_pinned && m.state == UiState::NoMethod {
+                    m.state = UiState::Connected;
+                }
+                m.none_pinned = false;
                 m.pinned = None;
                 m.pick_note = false;
                 m.fallback = self.before_pin.get().1;
@@ -490,7 +537,7 @@ impl App {
                     m.tests.push(view::TestSite {
                         domain: d,
                         blocked: true,
-                        ms: None,
+                        seen: None,
                         checking: true,
                     });
                     drop(m);
@@ -529,6 +576,11 @@ impl App {
             }
             Action::SetStartWithWindows(on) => m.start_with_windows = on,
             Action::SetCheckMinutes(n) => m.check_minutes = n,
+            Action::SetRemind(r) => {
+                m.remind_days = r;
+                m.find_due = r.is_some();
+            }
+            Action::SetSystemAccent(on) => m.system_accent = on,
             // Sample path: nothing is opened and no folder is created.
             Action::OpenConfigFolder => {}
             Action::Quit => {
@@ -569,7 +621,15 @@ fn wire_prefs(ui: &PrefsWindow) {
         })
     });
     d.on_dialog_result(|id, ok| with(|a| a.on_dialog(id.as_str(), ok)));
-    d.on_pick_method(move |i| act(Action::PickMethod(i as usize)));
+    d.on_pick_method(move |i| {
+        act(if i < 0 {
+            Action::PickNone
+        } else {
+            Action::PickMethod(i as usize)
+        })
+    });
+    d.on_check_now(move || act(Action::CheckNow));
+    d.on_cancel_search(move || act(Action::CancelSearch));
     d.on_unpin(move || act(Action::Unpin));
     d.on_keep(move || act(Action::Keep));
     d.on_undo(move || act(Action::Undo));
@@ -583,12 +643,28 @@ fn wire_prefs(ui: &PrefsWindow) {
     d.on_set_start_with_windows(move |on| act(Action::SetStartWithWindows(on)));
     d.on_set_check(move |i| {
         act(Action::SetCheckMinutes(
-            CHECK_MINUTES.get(i as usize).copied().unwrap_or(5),
+            CHECK_MINUTES.get(i as usize).copied().unwrap_or(60),
         ))
     });
+    d.on_set_remind(move |i| {
+        act(Action::SetRemind(
+            REMIND_DAYS.get(i as usize).copied().unwrap_or(Some(15)),
+        ))
+    });
+    d.on_set_system_accent(move |on| act(Action::SetSystemAccent(on)));
     d.on_pick_scale(|i| with(|a| a.pick_scale(i as usize)));
     d.on_apply_scale(|| with(|a| a.apply_scale()));
     d.on_open_config_folder(move || act(Action::OpenConfigFolder));
+}
+
+/// Moves the main window, wherever it is now, so its bottom edge stays put (not above the work area's top) at the new
+/// height `ph`.
+fn refit(ui: &MainWindow, fit: &Cell<(i32, i32)>, ph: i32) {
+    let (top, last) = fit.get();
+    let at = ui.window().position();
+    ui.window()
+        .set_position(PhysicalPosition::new(at.x, (at.y + last - ph).max(top)));
+    fit.set((top, ph));
 }
 
 pub fn log(text: &str) {

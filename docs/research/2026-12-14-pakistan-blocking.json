@@ -1,0 +1,40 @@
+{
+  "source": "OONI API, web_connectivity, probe_cc=PK, 2026-09-01 to 2026-12-14",
+  "fetched": "2026-12-14",
+  "aggregate": {
+    "www.google.com": {"anomaly": 12, "total": 148},
+    "www.youtube.com": {"anomaly": 163, "total": 5643},
+    "discord.com": {"anomaly": 27, "total": 2679},
+    "x.com": {"anomaly": 32, "total": 2681},
+    "telegram.org": {"anomaly": 1950, "total": 2006},
+    "archlinux.org": {"anomaly": 0, "total": 0},
+    "www.wikipedia.org": {"anomaly": 60, "total": 1953},
+    "en.wikipedia.org": {"anomaly": 46, "total": 2218},
+    "thepiratebay.org": {"anomaly": 7, "total": 104},
+    "1337x.to": {"anomaly": 97, "total": 113},
+    "www.bbc.com": {"anomaly": 323, "total": 7141},
+    "www.dawn.com": {"anomaly": 3, "total": 135},
+    "www.deviantart.com": {"anomaly": 95, "total": 96},
+    "www.reddit.com": {"anomaly": 124, "total": 4331},
+    "archive.org": {"anomaly": 3, "total": 132},
+    "imgur.com": {"anomaly": 1, "total": 155},
+    "www.patreon.com": {"anomaly": 21, "total": 1600},
+    "proton.me": {"anomaly": 74, "total": 219},
+    "signal.org": {"anomaly": 29, "total": 1990},
+    "www.tiktok.com": {"anomaly": 390, "total": 2664},
+    "www.instagram.com": {"anomaly": 99, "total": 5475},
+    "medium.com": {"anomaly": 4, "total": 367},
+    "soundcloud.com": {"anomaly": 5, "total": 110},
+    "www.torproject.org": {"anomaly": 37, "total": 177}
+  },
+  "blocking_type_of_anomalies": {
+    "telegram.org": {"tcp_ip": "most on PTCL AS17557 and others", "http-failure": "most on Cybernet AS9541, Nayatel AS23674"},
+    "1337x.to": {"dns": 74, "http-failure": 21, "tcp_ip": 2},
+    "www.deviantart.com": {"dns": 70, "http-failure": 27},
+    "thepiratebay.org": {"http-failure": 5, "tcp_ip": 1, "dns": 1},
+    "www.bbc.com": {"http-failure": 186, "dns": 13, "tcp_ip": 1, "note": "170 of 200 on AS138655"},
+    "proton.me": {"http-failure": 74},
+    "www.torproject.org": {"dns": 37, "note": "33 of 37 on PTCL AS17557"},
+    "www.tiktok.com": {"dns": 193, "http-failure": 5, "note": "130 of 200 on Cybernet AS9541"}
+  }
+}

@@ -5,8 +5,11 @@ import { Palette } from "std-widgets.slint";
 export component Tray inherits SystemTrayIcon {
     // Rust adds the state badge and sets `image` (src/tray.rs).
     out property <image> logo: @image-url("logo-32.png");
-    out property <brush> accent: Palette.accent-background;
-    out property <brush> on-accent: Palette.accent-foreground;
+    // The badge's colours, as Theme picks them: crimson (D-c) unless "Use the Windows accent colour" is on.
+    in property <bool> system-accent;
+    property <bool> dark: Palette.color-scheme == ColorScheme.dark;
+    out property <brush> accent: root.system-accent ? Palette.accent-background : root.dark ? #f27a8c : #c8324b;
+    out property <brush> on-accent: root.system-accent ? Palette.accent-foreground : root.dark ? #000000 : #ffffff;
     in property <image> image: root.logo;
     in property <string> tip: "Raasta";
     in property <string> action: "Connect";     // "Connect" or "Disconnect"

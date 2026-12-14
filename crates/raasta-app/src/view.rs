@@ -2,12 +2,13 @@
 //! both windows and the tray. Every string here is UI-SPEC's, word for word. The controller owns a `Model`, changes
 //! it, and calls `App::render`.
 
-use raasta_core::config::{Mode, CHECK_MINUTES, UI_SCALES};
+use raasta_core::config::{Mode, CHECK_MINUTES, REMIND_DAYS, UI_SCALES};
 use raasta_core::domains::short_name;
+use raasta_core::Verdict;
 use slint::{ModelRc, SharedString, VecModel};
 
 use crate::tray::Badge;
-use crate::{Choice, Dialog, Front, Kind, Look, Message, MethodRow, PrefsData, PrefsWindow, SiteRow, Tile, Using};
+use crate::{Choice, Dialog, Front, Kind, Look, MethodRow, Panel, PrefsData, PrefsWindow, SiteRow, Tile, Using};
 
 /// One row of UI-SPEC's state table, plus the first-start steps.
 #[derive(Clone, Debug, PartialEq)]
@@ -18,23 +19,21 @@ pub enum UiState {
         total_mb: f32,
     },
     SetupVerify,
-    SetupRank {
-        tested: u32,
+    /// The quick start: methods tried so far, out of the catalogue (QS1).
+    SetupQuick {
+        tried: u32,
         total: u32,
     },
     Off,
     Connecting,
     FallingBack,
+    /// Connected, every test site opens (a switch looks the same: the tray notification names the method).
     Connected,
-    SomeFail {
-        recheck: Recheck,
-    },
-    Switched,
+    /// Connected, some test sites don't open (also with switching off, D-f).
+    SomeFail,
+    /// Every method that worked has failed: looks like SomeFail, and the search is always due.
     Trouble,
-    TroubleSwitchingOff,
-    NoInternet {
-        last_worked: String,
-    },
+    NoInternet,
     Searching {
         tested: u32,
         total: u32,
@@ -48,31 +47,23 @@ pub enum UiState {
     NoBypassNeeded,
     NoTestSites,
     NotSetUp,
-}
-
-/// "Try again" in Connected, some sites fail: not pressed, checking, or done ("Checked again: …").
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Recheck {
-    No,
-    Checking,
-    Done,
+    /// "None" is pinned: on, and nothing runs (D-h).
+    NoMethod,
 }
 
 impl UiState {
     /// The `--ui-state` names, one per state.
-    pub const NAMES: [&'static str; 22] = [
+    pub const NAMES: [&'static str; 21] = [
         "setup-driver",
         "setup-download",
         "setup-verify",
-        "setup-rank",
+        "setup-quick",
         "off",
         "connecting",
         "falling-back",
         "connected",
         "some-fail",
-        "switched",
         "trouble",
-        "trouble-off",
         "no-internet",
         "searching",
         "searching-off",
@@ -83,6 +74,7 @@ impl UiState {
         "no-bypass",
         "no-test-sites",
         "not-set-up",
+        "no-method",
     ];
 
     /// The state named on the command line, with the mock's sample numbers.
@@ -94,27 +86,23 @@ impl UiState {
                 total_mb: 9.9,
             },
             "setup-verify" => UiState::SetupVerify,
-            "setup-rank" => UiState::SetupRank { tested: 12, total: 40 },
+            "setup-quick" => UiState::SetupQuick { tried: 3, total: 33 },
             "off" => UiState::Off,
             "connecting" => UiState::Connecting,
             "falling-back" => UiState::FallingBack,
             "connected" => UiState::Connected,
-            "some-fail" => UiState::SomeFail { recheck: Recheck::No },
-            "switched" => UiState::Switched,
+            "some-fail" => UiState::SomeFail,
             "trouble" => UiState::Trouble,
-            "trouble-off" => UiState::TroubleSwitchingOff,
-            "no-internet" => UiState::NoInternet {
-                last_worked: "18:44".into(),
-            },
+            "no-internet" => UiState::NoInternet,
             "searching" => UiState::Searching {
                 tested: 17,
-                total: 40,
+                total: 33,
                 minutes_left: 4,
                 from_on: true,
             },
             "searching-off" => UiState::Searching {
                 tested: 17,
-                total: 40,
+                total: 33,
                 minutes_left: 4,
                 from_on: false,
             },
@@ -125,33 +113,33 @@ impl UiState {
             "no-bypass" => UiState::NoBypassNeeded,
             "no-test-sites" => UiState::NoTestSites,
             "not-set-up" => UiState::NotSetUp,
+            "no-method" => UiState::NoMethod,
             _ => return None,
         })
     }
 
-    /// The engine is running (Disconnect is the action).
+    /// Raasta is on (Disconnect is the action).
     pub fn live(&self) -> bool {
         matches!(
             self,
             UiState::Connecting
                 | UiState::FallingBack
                 | UiState::Connected
-                | UiState::SomeFail { .. }
-                | UiState::Switched
+                | UiState::SomeFail
                 | UiState::Trouble
-                | UiState::TroubleSwitchingOff
-                | UiState::NoInternet { .. }
+                | UiState::NoInternet
                 | UiState::NoTestSites
+                | UiState::NoMethod
         )
     }
 
-    fn setup_pending(&self) -> bool {
+    pub fn setup_pending(&self) -> bool {
         matches!(
             self,
             UiState::SetupDriver
                 | UiState::SetupDownload { .. }
                 | UiState::SetupVerify
-                | UiState::SetupRank { .. }
+                | UiState::SetupQuick { .. }
                 | UiState::CouldntDownload
                 | UiState::Antivirus
                 | UiState::Damaged
@@ -160,17 +148,26 @@ impl UiState {
     }
 
     fn searching(&self) -> bool {
-        matches!(self, UiState::Searching { .. } | UiState::SetupRank { .. })
+        matches!(self, UiState::Searching { .. })
+    }
+
+    /// A walk or a check is starting a method: Check now waits (D-i).
+    fn connecting(&self) -> bool {
+        matches!(
+            self,
+            UiState::Connecting | UiState::FallingBack | UiState::SetupQuick { .. }
+        )
     }
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct TestSite {
     pub domain: String,
-    /// Baseline: blocked without Raasta.
+    /// Baseline: doesn't open without Raasta.
     pub blocked: bool,
-    pub ms: Option<u32>,
-    /// Right after Add: "Checking…".
+    /// What the last check that applies now found (with Raasta when it's on, else without).
+    pub seen: Option<Verdict>,
+    /// Right after Add, or during Check now: "Checking…".
     pub checking: bool,
 }
 
@@ -179,21 +176,25 @@ pub struct Method {
     /// The UI name ("PTCL fake (md5)").
     pub name: String,
     pub ms: Option<u32>,
-    /// Test sites it didn't open in the last search.
+    /// Test sites it didn't open in the last search or check.
     pub fails: Vec<String>,
+    /// A search or a check has tried it (else it's listed with no result).
+    pub tested: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Model {
     pub state: UiState,
     pub tests: Vec<TestSite>,
-    /// Rank order.
+    /// Rank order (catalogue order before the first full ranking).
     pub methods: Vec<Method>,
     pub in_use: usize,
     pub pinned: Option<usize>,
+    /// "None" is pinned (D-h).
+    pub none_pinned: bool,
     /// A failing method was just picked: the Keep / Undo note shows.
     pub pick_note: bool,
-    /// Test sites the current method doesn't open now (Connected with failures, Trouble).
+    /// Test sites the current method doesn't open now.
     pub failing: Vec<String>,
     pub fallback: bool,
     pub mode: Mode,
@@ -207,10 +208,14 @@ pub struct Model {
     pub sites_note_error: bool,
     /// Under the add-tile input.
     pub add_note: String,
-    /// The foreign engine's process name (Conflict details).
+    /// The foreign engine's process name (Conflict's steps).
     pub foreign: String,
     pub start_with_windows: bool,
     pub check_minutes: u32,
+    pub remind_days: Option<u32>,
+    /// A search is due by the reminder setting (QS6); the view adds Trouble and where a search can start.
+    pub find_due: bool,
+    pub system_accent: bool,
     pub ui_scale: f32,
     pub scale_pending: Option<f32>,
     /// Whether each of `UI_SCALES` fits this screen's work area.
@@ -242,28 +247,6 @@ pub fn speed(ms: u32) -> (i32, i32, &'static str) {
 }
 
 impl Model {
-    fn names(&self, pick: impl Fn(&TestSite) -> bool) -> Vec<String> {
-        self.tests
-            .iter()
-            .filter(|t| pick(t))
-            .map(|t| short_name(&t.domain))
-            .collect()
-    }
-
-    /// `<sites>`: the blocked test sites' short names, or "Your sites".
-    fn blocked_names(&self) -> String {
-        let n = join_names(&self.names(|t| t.blocked));
-        if n.is_empty() {
-            "Your sites".into()
-        } else {
-            n
-        }
-    }
-
-    fn failing_names(&self) -> Vec<String> {
-        self.names(|t| self.failing.contains(&t.domain))
-    }
-
     fn method_fails(&self, i: usize) -> Vec<String> {
         let m = &self.methods[i];
         self.tests
@@ -277,300 +260,206 @@ impl Model {
         let k = self.scale_pending.unwrap_or(self.ui_scale);
         UI_SCALES.iter().position(|&s| s == k).unwrap_or(1)
     }
-}
 
-fn is_are(names: &str) -> &'static str {
-    if names.contains(" and ") {
-        "are"
-    } else {
-        "is"
+    /// Best method can start a search here (D-k): Off, Connected, Some fail or No method works, with test sites.
+    fn can_find_here(&self) -> bool {
+        !self.tests.is_empty()
+            && matches!(
+                self.state,
+                UiState::Off | UiState::Connected | UiState::SomeFail | UiState::Trouble
+            )
     }
 }
 
-fn message(kind: Kind, title: &str, text: &str) -> Message {
-    Message {
+fn panel(icon: &str, tone: Kind, title: &str, text: &str) -> Panel {
+    Panel {
         shown: true,
-        kind,
+        icon: icon.into(),
+        tone,
         title: title.into(),
         text: text.into(),
-        primary_enabled: true,
         ..Default::default()
     }
 }
 
-fn with_primary(mut m: Message, label: &str, action: &str) -> Message {
-    m.primary = label.into();
-    m.primary_action = action.into();
-    m
+fn with_primary(mut p: Panel, label: &str, action: &str) -> Panel {
+    p.primary = label.into();
+    p.primary_action = action.into();
+    p
 }
 
-/// The main window: state, line, button, bar and message for the model's state.
+fn ring(text: String) -> Panel {
+    Panel {
+        shown: true,
+        ring: true,
+        tone: Kind::Info,
+        title: "Setting up".into(),
+        text: text.into(),
+        ..Default::default()
+    }
+}
+
+/// The main window for the model's state: the round-button layout or a panel, then the dock.
 pub fn front(m: &Model) -> Front {
     use UiState::*;
-    let sites = m.blocked_names();
-    let (state, line, look, msg) = match &m.state {
-        SetupDriver => (
-            "Setting up",
-            String::new(),
-            Look::Dis,
-            with_primary(
-                message(
+    let mut f = Front {
+        look: Look::Off,
+        progress: -1.0,
+        dock: true,
+        ..Default::default()
+    };
+    let note = |f: &mut Front, text: &str, action: &str| {
+        f.note = text.into();
+        f.note_action = action.into();
+    };
+    match &m.state {
+        SetupDriver => {
+            let mut p = with_primary(
+                panel(
+                    "shield",
                     Kind::Info,
                     "Raasta needs a network driver",
                     "Raasta uses WinDivert, a free Windows driver, to change how your web traffic leaves this PC. \
-                     Some antivirus apps warn about it. Nothing is downloaded until you continue.",
+                     Some antivirus apps warn about it. Nothing changes until you continue.",
                 ),
                 "Continue",
                 "continue",
-            ),
-        ),
-        SetupDownload { done_mb, total_mb } => (
-            "Setting up",
-            format!("Downloading the engine · {done_mb:.1} of {total_mb:.1} MB"),
-            Look::Busydis,
-            setup_msg(1),
-        ),
-        SetupVerify => ("Setting up", "Checking the files".into(), Look::Busydis, setup_msg(2)),
-        SetupRank { tested, total } => (
-            "Setting up",
-            format!("Finding the best method · {tested} of {total} tested"),
-            Look::Busydis,
-            setup_msg(3),
-        ),
-        Off => ("Off", format!("Turn on to open {sites}"), Look::Off, Message::default()),
-        Connecting => ("Connecting…", String::new(), Look::Busy, Message::default()),
-        FallingBack => (
-            "Connecting…",
-            "Trying another method".into(),
-            Look::Busy,
-            Message::default(),
-        ),
-        Connected => ("Connected", format!("{sites} open"), Look::On, Message::default()),
-        SomeFail { recheck } => {
-            let failing = m.failing_names();
-            let opens = join_names(&m.names(|t| t.blocked && !m.failing.contains(&t.domain)));
-            let verb = if failing.len() > 1 { "don't" } else { "doesn't" };
-            let again = if *recheck == Recheck::Done {
-                "Checked again: "
-            } else {
-                ""
-            };
-            let text = format!("{again}{} {verb} open with this method", join_names(&failing));
-            let mut msg = message(Kind::Warning, "Not all your test sites open", &text);
-            msg.primary = if *recheck == Recheck::Checking {
-                "Checking…"
-            } else {
-                "Try again"
-            }
-            .into();
-            msg.primary_action = "recheck".into();
-            msg.primary_enabled = *recheck != Recheck::Checking;
-            msg.secondary = "Find the best method".into();
-            msg.secondary_action = "find".into();
-            let line = if opens.is_empty() {
-                String::new()
-            } else {
-                format!("{opens} open")
-            };
-            ("Connected", line, Look::On, msg)
+            );
+            p.secondary = "Not now".into();
+            p.secondary_action = "not-now".into();
+            f.panel = p;
+            f.dock = false;
         }
-        Switched => (
-            "Connected",
-            format!("{sites} open again · method switched"),
-            Look::On,
-            Message::default(),
-        ),
-        Trouble => (
-            "Sites don't open",
-            format!("{sites} {} blocked again", is_are(&sites)),
-            Look::On,
-            with_primary(
-                message(
-                    Kind::Warning,
-                    "Your provider may have changed how it blocks",
-                    "None of the methods that worked open your sites now.",
-                ),
-                "Find the best method",
-                "find",
-            ),
-        ),
-        TroubleSwitchingOff => {
-            let failing = join_names(&m.failing_names());
-            (
-                "Sites don't open",
-                format!("{failing} {} blocked again", is_are(&failing)),
-                Look::On,
-                with_primary(
-                    message(
-                        Kind::Warning,
-                        "Automatic switching is off",
-                        "Raasta is waiting for you before it changes the method.",
-                    ),
-                    "Try the next method",
-                    "try-next",
-                ),
-            )
+        SetupDownload { done_mb, total_mb } => {
+            f.panel = ring(format!("Downloading the engine · {done_mb:.1} of {total_mb:.1} MB"));
+            f.progress = done_mb / total_mb;
         }
-        NoInternet { last_worked } => (
-            "No internet",
-            "Raasta will try again when you're back online".into(),
-            Look::On,
-            message(
-                Kind::Info,
-                "No internet connection",
-                &format!("Check your Wi-Fi or cable. Raasta last worked at {last_worked}."),
-            ),
-        ),
+        SetupVerify => {
+            f.panel = ring("Checking the files".into());
+            f.indeterminate = true;
+        }
+        SetupQuick { tried, total } => {
+            f.panel = ring(format!("Finding a method that works · {tried} tried"));
+            f.progress = *tried as f32 / (*total).max(1) as f32;
+        }
+        Off => f.state = "Off".into(),
+        Connecting => {
+            f.state = "Connecting…".into();
+            f.look = Look::Busy;
+        }
+        FallingBack => {
+            f.state = "Connecting…".into();
+            f.line = "Trying another method".into();
+            f.look = Look::Busy;
+        }
+        Connected => {
+            f.state = "Connected".into();
+            f.look = Look::On;
+        }
+        SomeFail | Trouble => {
+            f.state = "Connected".into();
+            f.look = Look::On;
+            note(&mut f, "Some test sites don't open", "tests");
+        }
+        NoMethod => {
+            f.state = "On".into();
+            f.look = Look::On;
+            note(&mut f, "No method chosen", "tests");
+        }
+        NoInternet => {
+            f.state = "No internet".into();
+            f.line = "Raasta will try again when you're back online".into();
+            f.look = Look::On;
+        }
         Searching {
             tested,
             total,
             minutes_left,
-            from_on,
-        } => (
-            "Searching…",
-            format!("{tested} of {total} methods tested · about {minutes_left} min left"),
-            Look::Busydis,
-            with_primary(
-                message(
-                    Kind::Info,
-                    "Protection is off while it searches",
-                    if *from_on {
-                        "Raasta turns back on with the best method."
-                    } else {
-                        "Raasta stays off afterwards."
-                    },
-                ),
-                "Cancel",
-                "cancel-search",
-            ),
-        ),
+            ..
+        } => {
+            f.state = "Searching…".into();
+            f.line = format!("{tested} of {total} methods tested · about {minutes_left} min left").into();
+            f.look = Look::Busydis;
+            f.cancel = true;
+            f.progress = *tested as f32 / (*total).max(1) as f32;
+        }
         Conflict => {
-            let mut msg = with_primary(
-                message(
+            f.panel = with_primary(
+                panel(
+                    "warn",
                     Kind::Error,
-                    "zapret2-gui is running",
-                    "Raasta can't start while it does.",
+                    "Another bypass app is running",
+                    "zapret2-gui is running. Raasta can't start while it does.",
                 ),
                 "Stop it for me",
                 "stop",
             );
-            msg.link = "How to stop it yourself".into();
-            // "In Task Manager, open Details, select **winws.exe** and press End task."
-            msg.more = "In Task Manager, open Details, select ".into();
-            msg.more_bold = m.foreign.clone().into();
-            msg.more_after = " and press End task.".into();
-            ("Can't connect", "Another bypass app is running".into(), Look::Dis, msg)
+            f.panel.howto_bold = m.foreign.clone().into();
         }
-        CouldntDownload => (
-            "Not installed",
-            "Couldn't download the engine".into(),
-            Look::Dis,
-            with_primary(
-                message(
+        CouldntDownload => {
+            f.panel = with_primary(
+                panel(
+                    "error",
                     Kind::Error,
-                    "Check your internet",
-                    "Raasta couldn't reach GitHub to download the engine. Nothing was changed.",
+                    "Couldn't download the engine",
+                    "Check your internet, then try again. Nothing was changed.",
                 ),
                 "Retry",
                 "retry",
-            ),
-        ),
+            )
+        }
         Antivirus => {
-            let mut msg = with_primary(
-                message(
+            f.panel = with_primary(
+                panel(
+                    "error",
                     Kind::Error,
-                    "Allow Raasta in your antivirus",
-                    "Restore the file from quarantine, then press Retry.",
+                    "Your antivirus removed a file",
+                    "Restore WinDivert64.sys from quarantine, then press Retry.",
                 ),
                 "Retry",
                 "retry",
-            );
-            msg.link = "Details".into();
-            msg.more = "The file is WinDivert64.sys, the network driver Raasta uses.".into();
-            (
-                "Not installed",
-                "Your antivirus removed a file Raasta needs".into(),
-                Look::Dis,
-                msg,
             )
         }
-        Damaged => (
-            "Not installed",
-            "The download was damaged".into(),
-            Look::Dis,
-            with_primary(
-                message(Kind::Error, "Nothing was changed", "Press Retry to download it again."),
+        Damaged => {
+            f.panel = with_primary(
+                panel(
+                    "error",
+                    Kind::Error,
+                    "The engine files are damaged",
+                    "Nothing was changed. Retry downloads them again.",
+                ),
                 "Retry",
                 "retry",
-            ),
-        ),
+            )
+        }
         NoBypassNeeded => {
-            let all = join_names(&m.names(|_| true));
-            let all = if all.is_empty() { "Your sites".to_string() } else { all };
-            (
-                "Not needed",
-                format!("{all} already open without Raasta"),
-                Look::Off,
-                message(
-                    Kind::Info,
-                    "Your sites already open on this connection",
-                    "Turning Raasta on won't change anything for them.",
-                ),
+            f.state = "Not needed".into();
+            note(&mut f, "Your test sites already open", "tests");
+        }
+        NoTestSites => {
+            f.state = "On".into();
+            f.look = Look::On;
+            note(&mut f, "Not checked: add test sites", "add-tests");
+        }
+        NotSetUp => {
+            f.panel = with_primary(
+                panel("shield", Kind::None, "Not set up", "Raasta needs the driver to work."),
+                "Set up now",
+                "set-up",
             )
         }
-        NoTestSites => (
-            "On",
-            "Not checked: no test sites".into(),
-            Look::On,
-            with_primary(
-                message(Kind::Warning, "Add a test site so Raasta can check it's working", ""),
-                "Add test sites",
-                "add-tests",
-            ),
-        ),
-        NotSetUp => (
-            "Not set up",
-            "Raasta needs the driver to work".into(),
-            Look::Dis,
-            with_primary(message(Kind::None, "", ""), "Set up now", "set-up"),
-        ),
-    };
-    let mut msg = msg;
-    if let SetupDriver = m.state {
-        msg.secondary = "Not now".into();
-        msg.secondary_action = "not-now".into();
     }
-    let label = match (&m.state, look) {
+    f.label = match (&m.state, f.look) {
         (NoBypassNeeded, _) => "Turn on anyway",
+        (Searching { .. }, _) => "",
         (_, Look::On) => "Disconnect",
         (_, Look::Busy) => "Cancel",
         _ => "Connect",
-    };
-    let (progress, indeterminate) = match &m.state {
-        SetupDownload { done_mb, total_mb } => (done_mb / total_mb, false),
-        SetupVerify => (-1.0, true),
-        SetupRank { tested, total } | Searching { tested, total, .. } => (*tested as f32 / *total as f32, false),
-        _ => (-1.0, false),
-    };
-    Front {
-        state: state.into(),
-        line: line.into(),
-        look,
-        label: label.into(),
-        progress,
-        indeterminate,
-        message: msg,
     }
-}
-
-fn setup_msg(step: i32) -> Message {
-    let mut m = message(
-        Kind::Info,
-        "Only this once, about 5–8 minutes",
-        "Blocked sites won't open until it finishes. You can close this window.",
-    );
-    m.step = step;
-    m
+    .into();
+    f.can_find = m.can_find_here();
+    f.find_due = f.can_find && (m.find_due || m.state == Trouble);
+    f
 }
 
 /// The dialogs: "find" (Find the best method?) and "stop" (Stop zapret2-gui?).
@@ -585,16 +474,16 @@ pub fn dialog(m: &Model, action: &str) -> Dialog {
         _ if m.state.live() => (
             "Find the best method?",
             format!(
-                "Blocked sites won't open for about 5–8 minutes while Raasta tests {n} methods. Raasta turns back \
-                 on with the best one when it finishes."
+                "Raasta tests {n} methods, about 5–10 minutes. Meanwhile blocked sites won't open, and other sites \
+                 may drop for a few seconds now and then. Raasta turns back on with the best one when it finishes."
             ),
             "Find the best method",
         ),
         _ => (
             "Find the best method?",
             format!(
-                "Raasta tests {n} methods, about 5–8 minutes. Protection is off while it searches. Raasta stays \
-                 off afterwards."
+                "Raasta tests {n} methods, about 5–10 minutes. Other sites may drop for a few seconds now and \
+                 then. Raasta stays off afterwards."
             ),
             "Find the best method",
         ),
@@ -614,17 +503,17 @@ pub fn tray(m: &Model) -> (Badge, String, &'static str, &'static str) {
     let (badge, tip) = match &m.state {
         Off => (Badge::Off, "Off"),
         Connecting | FallingBack => (Badge::Busy, "Connecting"),
-        Connected | Switched => (Badge::Check, "Connected"),
-        SomeFail { .. } => (Badge::Warning, "Connected, some sites don't open"),
-        Trouble | TroubleSwitchingOff => (Badge::Warning, "Sites don't open"),
-        NoInternet { .. } => (Badge::Off, "No internet"),
+        Connected => (Badge::Check, "Connected"),
+        SomeFail | Trouble => (Badge::Warning, "Connected, some sites don't open"),
+        NoInternet => (Badge::Off, "No internet"),
         Searching { .. } => (Badge::Busy, "Searching"),
         Conflict => (Badge::Error, "Can't connect"),
         CouldntDownload | Antivirus | Damaged => (Badge::Error, "Not installed"),
         NoBypassNeeded => (Badge::Off, "Not needed"),
         NoTestSites => (Badge::Busy, "On (not checked)"),
+        NoMethod => (Badge::Busy, "On (no method)"),
         NotSetUp => (Badge::Off, "Not set up"),
-        SetupDriver | SetupDownload { .. } | SetupVerify | SetupRank { .. } => (Badge::Busy, "Setting up"),
+        SetupDriver | SetupDownload { .. } | SetupVerify | SetupQuick { .. } => (Badge::Busy, "Setting up"),
     };
     let reason = match &m.state {
         Searching { .. } => "searching…",
@@ -651,11 +540,16 @@ fn using(m: &Model) -> Using {
         pinned: false,
     };
     let s = &m.state;
-    if s.setup_pending() && !s.searching() {
+    if s.setup_pending() {
         return u("Using", "No method yet", 0, 4, "Available after setup");
     }
     if s.searching() {
         return u("Using", "None while searching", 0, 4, "Searching");
+    }
+    if m.none_pinned {
+        let mut out = u("Using", "None", 0, 4, "No bypass");
+        out.pinned = true;
+        return out;
     }
     let Some(method) = m.methods.get(m.pinned.unwrap_or(m.in_use)) else {
         return u("Using", "No method yet", 0, 4, "Available after setup");
@@ -664,8 +558,8 @@ fn using(m: &Model) -> Using {
     let mut out = match s {
         Off | NoBypassNeeded | Conflict => u("Will use", name, 0, 4, "Off"),
         Connecting | FallingBack => u("Using", name, 0, 4, "Checking…"),
-        NoInternet { .. } => u("Using", name, 0, 4, "No internet"),
-        Trouble | TroubleSwitchingOff => u("Using", name, 0, 3, "Blocked"),
+        NoInternet => u("Using", name, 0, 4, "No internet"),
+        Trouble => u("Using", name, 0, 3, "Doesn't open your sites"),
         NoTestSites => u("Using", name, 0, 4, "Not checked"),
         _ if !m.failing.is_empty() => {
             let n = m.tests.iter().filter(|t| !t.checking).count();
@@ -674,7 +568,7 @@ fn using(m: &Model) -> Using {
                 .iter()
                 .filter(|d| m.tests.iter().any(|t| &t.domain == *d))
                 .count();
-            u("Using", name, 0, 4, &format!("Opens {} of {n}", n - f))
+            u("Using", name, 0, 4, &format!("Opens {} of {n}", n.saturating_sub(f)))
         }
         _ => match method.ms {
             Some(ms) => {
@@ -688,7 +582,61 @@ fn using(m: &Model) -> Using {
     out
 }
 
-fn tile(m: &Model, t: &TestSite, can_find: bool) -> Tile {
+/// D-m: one short line and the full sentence for what a check found.
+fn verdict_tile(out: &mut Tile, v: Verdict) {
+    let (mark, mark_tone, text, tone, hint) = match v {
+        Verdict::Opens { code, .. } if code >= 500 => (
+            "dot",
+            2,
+            format!("Site error · {code}"),
+            2,
+            format!("The site answered HTTP {code}: it has a problem of its own. Raasta got through, so this counts as open."),
+        ),
+        Verdict::Opens { code, tls_ms } => {
+            let (_, tone, _) = speed(tls_ms);
+            (
+                "dot",
+                tone,
+                format!("Opens · {code} · {tls_ms} ms"),
+                tone,
+                format!(
+                    "Opens. The site answered HTTP {code} in {tls_ms} ms. Any answer, 403 included, means Raasta got through."
+                ),
+            )
+        }
+        Verdict::Cut => (
+            "x",
+            3,
+            "Connection cut".into(),
+            3,
+            "Doesn't open: the connection was cut after it started. Another method may open it.".into(),
+        ),
+        Verdict::DnsBlock => (
+            "x",
+            3,
+            "DNS block".into(),
+            3,
+            "Doesn't open: your provider gives a false address for this site. No method can fix this.".into(),
+        ),
+        Verdict::NoConnection => (
+            "x",
+            3,
+            "No connection".into(),
+            3,
+            "Doesn't open: no connection at all. The site may be down, or its address is blocked. No method can fix \
+             this."
+                .into(),
+        ),
+        Verdict::Fails => ("x", 3, "Doesn't open".into(), 3, String::new()),
+    };
+    out.mark = mark.into();
+    out.mark_tone = mark_tone;
+    out.text = text.into();
+    out.text_tone = tone;
+    out.hint = hint.into();
+}
+
+fn tile(m: &Model, t: &TestSite) -> Tile {
     use UiState::*;
     let s = &m.state;
     let mut out = Tile {
@@ -700,40 +648,34 @@ fn tile(m: &Model, t: &TestSite, can_find: bool) -> Tile {
         out.mark = mark.into();
         out.text = text.into();
     };
-    let ms = t.ms.unwrap_or(0);
-    let (_, tone, _) = speed(ms);
-    let rechecking = matches!(
-        s,
-        SomeFail {
-            recheck: Recheck::Checking
-        }
-    ) && t.blocked;
-    if t.checking || rechecking {
+    if t.checking {
         plain("checking", "Checking…");
-    } else if s.setup_pending() && !s.searching() {
-        plain("idle", "Not checked yet");
-    } else if matches!(s, NoInternet { .. }) {
+    } else if matches!(s, NoInternet) {
         plain("idle", "No internet");
-    } else if !t.blocked {
-        plain("hollow", "Opens without Raasta");
-        out.ms = format!("{ms} ms").into();
-        out.ms_tone = tone;
-    } else if s.searching() {
+    } else if s.searching() && t.blocked {
         plain("checking", "Being tested");
-    } else if matches!(s, Connecting | FallingBack) {
+    } else if matches!(s, Connecting | FallingBack) && t.blocked {
         plain("checking", "Checking…");
-    } else if matches!(s, Trouble) || m.failing.contains(&t.domain) || !s.live() {
-        out.mark = "blocked".into();
-        out.text = "Blocked".into();
-        out.text_tone = 3;
-        out.link = can_find;
+    } else if let Some(v) = t.seen {
+        verdict_tile(&mut out, v);
     } else {
-        out.mark = "dot".into();
-        out.mark_tone = tone;
-        out.text = format!("Opens · {ms} ms").into();
-        out.text_tone = tone;
+        plain("idle", "Not checked yet");
     }
     out
+}
+
+/// Choose ▾'s groups, in order: 0 opens every test site, 1 doesn't (or there are no test sites), 2 not tested yet.
+/// `n` is the number of test sites. The controller sorts its rows the same way, so row indexes match.
+pub fn group(m: &Method, n: usize) -> u8 {
+    if n == 0 {
+        1
+    } else if !m.tested {
+        2
+    } else if m.fails.is_empty() {
+        0
+    } else {
+        1
+    }
 }
 
 fn methods(m: &Model) -> Vec<MethodRow> {
@@ -744,28 +686,33 @@ fn methods(m: &Model) -> Vec<MethodRow> {
         let mut r = MethodRow {
             name: method.name.clone().into(),
             pinned: m.pinned == Some(i),
-            selected: m.pinned == Some(i) || (m.pinned.is_none() && i == m.in_use && m.state.live()),
+            selected: m.pinned == Some(i) || (m.pinned.is_none() && !m.none_pinned && i == m.in_use && m.state.live()),
             ..Default::default()
         };
-        if fails.is_empty() && n > 0 {
+        let group = group(method, n);
+        if n == 0 {
+            r.detail = "Not checked: no test sites".into();
+        } else if group == 0 {
+            r.detail = format!("Opens all {n}").into();
             if let Some(ms) = method.ms {
                 let (bars, tone, _) = speed(ms);
-                r.detail = format!("{ms} ms").into();
+                r.ms = format!("{ms} ms").into();
                 r.bars = bars;
                 r.tone = tone;
             }
-        } else {
-            r.detail = format!("Opens {} of {n} · {} blocked", n - fails.len(), join_names(&fails)).into();
+        } else if group == 1 {
+            let verb = if fails.len() > 1 { "don't" } else { "doesn't" };
+            r.detail = format!("Opens {} of {n} · {} {verb} open", n - fails.len(), join_names(&fails)).into();
         }
-        (fails.is_empty() && n > 0, r)
+        (group, r)
     };
-    let all: Vec<(bool, MethodRow)> = (0..m.methods.len()).map(row).collect();
+    let all: Vec<(u8, MethodRow)> = (0..m.methods.len()).map(row).collect();
     let mut out = Vec::with_capacity(all.len());
-    for (want, heading) in [(true, "Open all your test sites"), (false, "Don't open all of them")] {
-        let group: Vec<MethodRow> = all.iter().filter(|(p, _)| *p == want).map(|(_, r)| r.clone()).collect();
+    for (want, heading) in [(0, "Open all your test sites"), (1, "Don't open all of them"), (2, "")] {
+        let group: Vec<MethodRow> = all.iter().filter(|(g, _)| *g == want).map(|(_, r)| r.clone()).collect();
         let count = group.len();
         for (k, mut r) in group.into_iter().enumerate() {
-            if k == 0 {
+            if k == 0 && !heading.is_empty() {
                 r.heading = format!("{heading} ({count})").into();
             }
             out.push(r);
@@ -834,51 +781,74 @@ pub fn render_prefs(ui: &PrefsWindow, m: &Model) {
     use slint::ComponentHandle;
     let d = ui.global::<PrefsData>();
     let s = &m.state;
-    let can_find = !s.setup_pending() && *s != UiState::Conflict && !m.tests.is_empty() && !s.searching();
     d.set_using(using(m));
     d.set_pick_note(match (m.pick_note, m.pinned) {
         (true, Some(i)) => format!("This method doesn't open {}.", join_names(&m.method_fails(i))).into(),
         _ => SharedString::new(),
     });
-    d.set_tiles(model(m.tests.iter().map(|t| tile(m, t, can_find)).collect()));
+    d.set_tiles(model(m.tests.iter().map(|t| tile(m, t)).collect()));
     d.set_add_note(m.add_note.clone().into());
-    d.set_can_find(can_find);
+    d.set_can_find(!s.setup_pending() && *s != UiState::Conflict && !m.tests.is_empty() && !s.searching());
     d.set_can_choose(!s.setup_pending() && !s.searching());
+    d.set_can_check(!m.tests.is_empty() && !s.searching() && !s.connecting());
     d.set_methods(model(methods(m)));
-    d.set_fallback(m.fallback && m.pinned.is_none());
-    d.set_pinned(m.pinned.is_some());
+    d.set_none_pinned(m.none_pinned);
+    let pinned = m.pinned.is_some() || m.none_pinned;
+    d.set_fallback(m.fallback && !pinned);
+    d.set_pinned(pinned);
+    match s {
+        UiState::Searching {
+            tested,
+            total,
+            minutes_left,
+            ..
+        } => {
+            d.set_search_line(format!("{tested} of {total} methods tested · about {minutes_left} min left").into());
+            d.set_search_progress(*tested as f32 / (*total).max(1) as f32);
+        }
+        _ => d.set_search_line(SharedString::new()),
+    }
     d.set_mode(if m.mode == Mode::Only { 1 } else { 0 });
     d.set_sites(model(site_rows(m)));
     d.set_sites_note(m.sites_note.clone().into());
     d.set_sites_note_tone(if m.sites_note_error { 3 } else { 0 });
     d.set_start_with_windows(m.start_with_windows);
-    d.set_check_index(CHECK_MINUTES.iter().position(|&c| c == m.check_minutes).unwrap_or(1) as i32);
+    d.set_system_accent(m.system_accent);
+    d.set_check_index(CHECK_MINUTES.iter().position(|&c| c == m.check_minutes).unwrap_or(2) as i32);
+    d.set_remind_index(REMIND_DAYS.iter().position(|&r| r == m.remind_days).unwrap_or(2) as i32);
     d.set_scales(model(scales(m)));
     d.set_scale_index(m.scale_index() as i32);
     d.set_scale_pending(m.scale_pending.is_some());
     d.set_version_line(format!("Version {} · GPL-3.0", env!("CARGO_PKG_VERSION")).into());
 }
 
-/// The mock's sample data: four test sites, 40 ranked methods.
+/// The mock's sample data: the eight default test sites, 33 methods.
 pub fn sample(state: UiState) -> Model {
-    let test = |d: &str, blocked: bool, ms: u32| TestSite {
+    let (da, pr, yt) = ("www.deviantart.com", "proton.me", "www.youtube.com");
+    let mut tests: Vec<TestSite> = [
+        ("www.google.com", false, 64, 200),
+        (yt, false, 340, 200),
+        ("discord.com", false, 71, 200),
+        ("x.com", false, 120, 200),
+        ("www.wikipedia.org", false, 150, 200),
+        ("archlinux.org", false, 290, 200),
+        (da, true, 182, 403),
+        (pr, true, 260, 200),
+    ]
+    .iter()
+    .map(|&(d, blocked, tls_ms, code)| TestSite {
         domain: d.into(),
         blocked,
-        ms: Some(ms),
+        seen: Some(Verdict::Opens { code, tls_ms }),
         checking: false,
-    };
-    let mut tests = vec![
-        test("www.deviantart.com", true, 182),
-        test("x.com", true, 620),
-        test("www.youtube.com", false, 340),
-        test("discord.com", false, 71),
-    ];
+    })
+    .collect();
     let method = |name: &str, ms: Option<u32>, fails: &[&str]| Method {
         name: name.into(),
         ms,
         fails: fails.iter().map(|s| s.to_string()).collect(),
+        tested: true,
     };
-    let (da, x, yt) = ("www.deviantart.com", "x.com", "www.youtube.com");
     let mut methods = vec![
         method("PTCL fake (md5)", Some(182), &[]),
         method("PTCL hostfakesplit (md5)", Some(195), &[]),
@@ -886,51 +856,52 @@ pub fn sample(state: UiState) -> Model {
         method("PTCL fakedsplit (md5)", Some(251), &[]),
         method("kinlay0 EXP2", Some(540), &[]),
         method("kinlay0 SIMPLE FAKE ALT3", Some(210), &[da]),
-        method("zapret2 multisplit", None, &[da, x]),
+        method("zapret2 multisplit", None, &[da, pr]),
     ];
-    for k in 8..=40 {
+    for k in 8..=33 {
         let group = if k % 3 == 0 { "zapret2" } else { "kinlay0" };
         let fails: &[&str] = if k < 20 {
-            &[x]
-        } else if [23, 31, 37].contains(&k) {
-            &[da, x, yt]
+            &[pr]
+        } else if [23, 31].contains(&k) {
+            &[da, pr, yt]
         } else {
-            &[da, x]
+            &[da, pr]
         };
         methods.push(method(&format!("{group} catalogue method {k}"), None, fails));
     }
     let mut failing = Vec::new();
-    let mut in_use = 0;
-    let mut fallback = true;
     match &state {
-        UiState::SomeFail { .. } => failing.push(da.to_string()),
-        UiState::Switched => {
-            in_use = 1;
-            methods[0].fails.push(da.into());
-        }
+        UiState::SomeFail => failing.push(da.to_string()),
         UiState::Trouble => {
-            failing = vec![da.into(), x.into()];
+            failing = vec![da.into(), pr.into()];
             for m in methods.iter_mut().take(5) {
                 m.fails = failing.clone();
             }
-        }
-        UiState::TroubleSwitchingOff => {
-            failing.push(da.into());
-            fallback = false;
         }
         UiState::NoTestSites => tests.clear(),
         UiState::NoBypassNeeded => tests.iter_mut().for_each(|t| t.blocked = false),
         _ => {}
     }
+    // Off and before setup, a blocked site doesn't open; on, the failing ones don't.
+    let on = state.live() && state != UiState::NoMethod;
+    for t in &mut tests {
+        if t.blocked && (!on || failing.contains(&t.domain)) {
+            t.seen = Some(Verdict::Cut);
+        }
+        if state.setup_pending() {
+            t.seen = None;
+        }
+    }
     Model {
+        none_pinned: state == UiState::NoMethod,
         state,
         tests,
         methods,
-        in_use,
+        in_use: 0,
         pinned: None,
         pick_note: false,
         failing,
-        fallback,
+        fallback: true,
         mode: Mode::AllExcept,
         sites_except: vec![
             "www.hbl.com".into(),
@@ -947,7 +918,10 @@ pub fn sample(state: UiState) -> Model {
         add_note: String::new(),
         foreign: "winws.exe".into(),
         start_with_windows: false,
-        check_minutes: 5,
+        check_minutes: 60,
+        remind_days: Some(15),
+        find_due: true,
+        system_accent: false,
         ui_scale: 1.0,
         scale_pending: None,
         scale_fits: [true; 5],
@@ -974,11 +948,73 @@ mod tests {
         for name in UiState::NAMES {
             let s = UiState::from_name(name).unwrap_or_else(|| panic!("{name}"));
             let m = sample(s);
-            assert!(!front(&m).state.is_empty());
+            let f = front(&m);
+            assert!(!f.state.is_empty() || f.panel.shown, "{name}");
             assert!(tray(&m).1.starts_with("Raasta · "));
         }
-        let m = sample(UiState::Off);
-        assert_eq!(front(&m).line, "Turn on to open DeviantArt and X");
         assert_eq!(front(&sample(UiState::NoTestSites)).state, "On");
+    }
+
+    #[test]
+    fn view_setup_is_one_grey_line_on_a_ring_with_no_bubble_else_first_start_looks_like_a_wizard() {
+        let f = front(&sample(UiState::SetupQuick { tried: 3, total: 33 }));
+        assert!(f.panel.shown && f.panel.ring);
+        assert_eq!(f.panel.title, "Setting up");
+        assert_eq!(f.panel.text, "Finding a method that works · 3 tried");
+        assert!(f.panel.primary.is_empty() && f.line.is_empty() && f.note.is_empty());
+        assert!((f.progress - 3.0 / 33.0).abs() < 1e-6);
+        assert!(front(&sample(UiState::SetupVerify)).indeterminate);
+        // The driver notice is the one screen without the dock.
+        assert!(!front(&sample(UiState::SetupDriver)).dock);
+        assert!(front(&sample(UiState::SetupVerify)).dock);
+    }
+
+    #[test]
+    fn view_find_is_enabled_only_where_a_search_can_start_and_dotted_only_when_due_else_the_reminder_nags() {
+        for (s, can) in [
+            (UiState::Off, true),
+            (UiState::Connected, true),
+            (UiState::SomeFail, true),
+            (UiState::Trouble, true),
+            (UiState::Connecting, false),
+            (UiState::NoInternet, false),
+            (UiState::NoMethod, false),
+            (UiState::NoBypassNeeded, false),
+            (UiState::Conflict, false),
+            (UiState::SetupVerify, false),
+            (UiState::NoTestSites, false),
+        ] {
+            let mut m = sample(s.clone());
+            m.find_due = true;
+            let f = front(&m);
+            assert_eq!(f.can_find, can, "{s:?}");
+            assert_eq!(f.find_due, can, "{s:?}");
+            m.find_due = false;
+            assert_eq!(
+                front(&m).find_due,
+                s == UiState::Trouble,
+                "{s:?}: only Trouble is due without the rule"
+            );
+        }
+        let mut m = sample(UiState::Off);
+        m.tests.clear();
+        assert!(!front(&m).can_find, "no test sites: no search (A7)");
+    }
+
+    #[test]
+    fn view_tiles_say_why_a_site_does_not_open_and_count_5xx_as_open_else_a_site_error_reads_as_blocked() {
+        let mut m = sample(UiState::Connected);
+        let mut t = m.tests[0].clone();
+        t.seen = Some(Verdict::Opens { code: 503, tls_ms: 90 });
+        let r = tile(&m, &t);
+        assert_eq!((r.mark.as_str(), r.text.as_str()), ("dot", "Site error · 503"));
+        t.seen = Some(Verdict::Opens { code: 403, tls_ms: 182 });
+        assert_eq!(tile(&m, &t).text, "Opens · 403 · 182 ms");
+        t.seen = Some(Verdict::DnsBlock);
+        let r = tile(&m, &t);
+        assert_eq!((r.mark.as_str(), r.text.as_str()), ("x", "DNS block"));
+        assert!(r.hint.contains("No method can fix this"));
+        m.state = UiState::NoInternet;
+        assert_eq!(tile(&m, &t).text, "No internet");
     }
 }

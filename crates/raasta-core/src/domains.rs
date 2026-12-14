@@ -37,10 +37,14 @@ pub fn normalize(input: &str) -> Option<String> {
 /// The short name a tile shows: the defaults get their brand name, others show the domain.
 pub fn short_name(domain: &str) -> String {
     match domain {
-        "www.deviantart.com" => "DeviantArt",
-        "x.com" => "X",
+        "www.google.com" => "Google",
         "www.youtube.com" => "YouTube",
         "discord.com" => "Discord",
+        "x.com" => "X",
+        "www.wikipedia.org" => "Wikipedia",
+        "archlinux.org" => "Arch Linux",
+        "www.deviantart.com" => "DeviantArt",
+        "proton.me" => "Proton",
         other => other,
     }
     .to_string()
@@ -159,6 +163,28 @@ mod tests {
         for bad in ["", "localhost", "a b.com", "-x.com", "http://", "exa_mple.com"] {
             assert_eq!(normalize(bad), None, "{bad}");
         }
+    }
+
+    #[test]
+    fn every_default_test_site_has_its_short_name_else_tiles_show_raw_domains() {
+        let names: Vec<String> = crate::config::DEFAULT_TEST_SITES
+            .iter()
+            .map(|d| short_name(d))
+            .collect();
+        assert_eq!(
+            names,
+            [
+                "Google",
+                "YouTube",
+                "Discord",
+                "X",
+                "Wikipedia",
+                "Arch Linux",
+                "DeviantArt",
+                "Proton"
+            ]
+        );
+        assert_eq!(short_name("hbl.com"), "hbl.com");
     }
 
     #[test]

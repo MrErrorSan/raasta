@@ -4,7 +4,11 @@ This is the build reference for Raasta's screens: the written version of the app
 mock, [raasta-ui.html](raasta-ui.html). Open the mock to see it. Build from this file.
 Where the two differ, this file wins; report the difference.
 
-- **Product rules** (acceptance lines A1–A20) are in the spec,
+Rewritten 2026-12-14 for the quick start and the lighter main window
+([../2026-12-14-quick-start.md](../2026-12-14-quick-start.md)). The version before it is
+in git (`7c953e0`).
+
+- **Product rules** (acceptance lines A1–A24, calls D0–D11) are in the spec,
   [../2026-12-13-raasta-tray.md](../2026-12-13-raasta-tray.md).
 - **How to check the built UI:** [AUDIT-PROMPT.md](AUDIT-PROMPT.md).
 - **Brand:** [../brand/BRAND.md](../brand/BRAND.md).
@@ -15,117 +19,170 @@ Where the two differ, this file wins; report the difference.
 
 1. A non-technical person sees **one giant Connect button and its state**, and nothing
    else they must understand. The model is Cloudflare WARP's main window.
-2. Everything else is behind **≡ → Preferences**, for people who go looking.
+2. Everything else is one click away, behind the **three icon buttons** under the state:
+   Best method, Test sites and Preferences (the gear). For people who go looking. (The ≡
+   button is gone, 2026-12-14.)
 3. **No feature, card, hint or statistic that isn't listed here.** "It fills space" is
    never a reason.
 4. **Plain words.** The UI says "method", never "strategy". There's no jargon (PID,
    checksum, file names) in the main text; technical detail goes in expandable
-   details only.
+   details or hover hints only.
 5. **Each item is added, checked and removed in the same place.**
-6. **Colours come from the system:**
-   - The Windows accent: Slint `Palette.accent-background`, as in thinkvision-control.
-   - Windows light and dark.
+6. **Colours** (changed 2026-12-14, D-c):
+   - The accent is the brand crimson by default: `#c8324b` with white on it in light
+     mode, `#f27a8c` with black on it in dark mode.
+   - With **Use the Windows accent colour** on, it's the Windows accent: Slint
+     `Palette.accent-background` and `Palette.accent-foreground`, as in
+     thinkvision-control. It applies at once to both windows and the tray badge.
+   - Windows light and dark, always.
    - The fixed status colours (success, warning, error).
-   - Brand crimson only in the logo.
+   - Crimson is close to the error red, so no state relies on colour alone: icons and
+     words tell them apart.
 
 ## Windows and sizes
 
 | Window | Size (logical px, × app scale) | Notes |
 |---|---|---|
-| Main | **360×520, fixed.** No maximize, no resize | Title bar: logo, "Raasta", ≡, minimize, close. |
-| Main, compact | **360×420** | Used when the work area is shorter than 520 × scale + 40 (e.g. an 854×480 screen). Same content; the button is smaller. |
-| Preferences | min **420×400**, max **1000×900**, resizable, no maximize button | Its own window, opened by ≡ and freed on close. Opens filling the work area when that's under 560 px tall. |
+| Main | **360 wide; the height fits the content, at most 520.** No maximize, no resize | Title bar: logo, "Raasta", minimize, close. When the height changes, the bottom edge stays put above the tray and the window grows upward. |
+| Main, compact | **360 wide, at most 420 tall** | Used when the work area is shorter than 520 × scale + 40 (e.g. an 854×480 screen). Same content; the round button is 124 px instead of 168, and the gaps are smaller. |
+| Preferences | min **420×400**, max **1000×900**, resizable, no maximize button | Its own window, titled "Raasta Preferences", opened by the gear, the Test sites button or a grey link, and freed on close. Opens filling the work area when that's under 560 px tall. |
 
 - Windows display scaling applies on top: 360×520 at 150% is 540×780 physical px.
 - **App scale (A20):** 0.9×, 1× (default), 1.1×, 1.25× or 1.5× multiplies all sizes. A
-  choice whose main window wouldn't fit the work area is disabled, showing "(too big for
-  this screen)". Secondary text never goes below 12 px at 0.9×: clamp it.
+  choice whose main window (at its 520 or 420 cap) wouldn't fit the work area is
+  disabled, showing "(too big for this screen)". Secondary text never goes below 12 px
+  at 0.9×: clamp it.
 
 ## Main window
 
-From top to bottom:
-1. The title bar.
-2. The **giant round button**, at a fixed position (it never moves when a message
-   appears). It has a power glyph and a small label under the glyph.
-3. The **state**, 20 px semibold.
-4. **One line**, 14 px secondary.
-5. An optional thin **progress bar**.
-6. One **message slot**, shown only when the state lists one.
+The main window has **two layouts and no message bubbles**. It names no sites.
 
-Nothing else.
+**The round-button layout**, from top to bottom:
+1. The title bar.
+2. The **giant round button**, 168 px (124 compact), with a power glyph and a small label
+   under the glyph.
+3. The **state**, 20 px semibold.
+4. An optional **grey line**, 14 px secondary. On Searching a small × follows it
+   (tooltip "Cancel the search"), which cancels the search.
+5. An optional **grey link**, 14 px secondary, with a › chevron after it. It opens
+   Preferences scrolled to the test-site tiles (on No test sites, with the add input
+   open and focused).
+6. The **dock**.
+
+**The panel layout** replaces the button, state, line and link where the round button
+can't do anything (driver notice, setting up, Conflict, setup errors, Not set up):
+1. The title bar.
+2. An 88 px circle: an icon, or during setup a progress ring (it spins when there's no
+   progress to show).
+   - `info`: the icon in the accent on the card colour.
+   - `error`: error red on the error background.
+   - `none`: the icon in the secondary text colour.
+3. A title, 20 px semibold.
+4. One sentence, 14 px secondary, at most 290 px wide.
+5. Up to two buttons; the first is the accent button.
+6. Conflict only: the link "How to stop it yourself" (see the state table).
+7. The dock, except on the driver notice.
+
+**Button widths:** every button on the main window is 136 px wide, centred, with its label
+centred. Two sit side by side with an 8 px gap.
+
+**The dock:** three icon buttons in a row, centred, 16 px apart, 24 px below what's above
+them (14 compact). Each is a 20 px icon with a 12 px caption under it.
+
+| Icon | Caption | Tooltip and accessible name | Does | Enabled |
+|---|---|---|---|---|
+| podium | Best method | Find the best method | Opens the **Find the best method?** dialog | In Off, Connected, Some fail and No method works, with at least one test site. Disabled everywhere else, including On with None pinned |
+| globe | Test sites | Test sites | Opens Preferences scrolled to the test-site tiles | Always |
+| gear | Preferences | Preferences | Opens Preferences. It looks pressed while Preferences is open | Always |
+
+**The reminder dot:** an 8 px accent dot at the top right of the Best method icon, ringed
+in the window colour. It shows only while Best method is enabled and a search is due, and
+the accessible name then ends in ", recommended". "Due" follows Preferences › General ›
+**Remind me to find the best method**:
+- Always: always.
+- After 7, 15 (the default) or 30 days: when no full ranking has finished yet (as after a
+  quick start), or when Raasta hasn't been used (launched or connected) for that many days
+  or more.
+- Never: hidden.
+- In **No method works** it always shows, whatever the setting says: it's the only fix left.
 
 **Button looks:**
-- `off`: neutral, label "Connect".
+- `off`: neutral, label "Connect" (or "Turn on anyway" on Not needed).
 - `on`: accent fill, label "Disconnect".
-- `busy`: accent ring with progress, label "Cancel".
-- `busydis`: busy look, disabled: the ring keeps its progress, and the glyph and label are
-  drawn in the disabled text colour, so it doesn't look clickable. (Decided 2026-12-13
-  after the UI audit; the mock's grey button is the older look.)
-- `dis`: greyed and disabled, label "Connect".
-
-**Message kinds:**
-- `info`: neutral.
-- `warning`: amber.
-- `error`: red.
-
-Each message has a title, optional text, and up to two buttons (the first is the accent
-button).
+- `busy`: the accent border breathes (1.6 s, still under reduced motion), label
+  "Cancel". Connecting.
+- `busydis`: Searching. A neutral ring with the search progress drawn on it in the accent,
+  no label, disabled: the glyph is drawn in the disabled text colour, so it doesn't look
+  clickable. (Decided 2026-12-13 after the UI audit.)
+- The old `dis` look isn't used: states where the button can't act use the panel.
 
 ### States (exact text)
 
-`<sites>` means the blocked test sites' short names joined with "and" (for example
-"DeviantArt and X"). If none are blocked, it's "Your sites".
+The tray tooltip is "Raasta · `<tooltip>`". The tray menu's first item is **Disconnect**
+in the states marked "on" below, else **Connect**; it's greyed with a reason in brackets
+where the last column gives one.
 
-| State | State text | Line | Button | Message (kind · title · text · buttons) | Tray badge · tooltip |
-|---|---|---|---|---|---|
-| Off | Off | Turn on to open `<sites>` | off | — | × grey · Raasta · Off |
-| Connecting | Connecting… | *(empty)* | busy | — | – accent · Connecting |
-| Connecting, falling back | Connecting… | Trying another method | busy | — | – accent · Connecting |
-| Connected | Connected | `<sites>` open | on | — | ✓ green · Connected |
-| Connected, some sites fail | Connected | `<sites that open>` open | on | warning · Not all your test sites open · "`<names>` doesn't/don't open with this method" · **Try again** (becomes "Checking…", then the text starts "Checked again: …"), **Find the best method** | ! amber · Connected, some sites don't open |
-| Switched | Connected | `<sites>` open again · method switched | on | — (the tray notification names the new method) | ✓ green · Connected |
-| Trouble, all failing | Sites don't open | `<sites>` is/are blocked again | on | warning · Your provider may have changed how it blocks · None of the methods that worked open your sites now. · **Find the best method** | ! amber · Sites don't open |
-| Trouble, switching off | Sites don't open | DeviantArt is blocked again | on | warning · Automatic switching is off · Raasta is waiting for you before it changes the method. · **Try the next method** | ! amber · Sites don't open |
-| No internet | No internet | Raasta will try again when you're back online | on | info · No internet connection · Check your Wi-Fi or cable. Raasta last worked at 18:44. | × grey · No internet |
-| Searching | Searching… | 17 of 40 methods tested · about 4 min left (+ bar) | busydis | info · Protection is off while it searches · From On: "Raasta turns back on with the best method." From Off: "Raasta stays off afterwards." · **Cancel** | – accent · Searching |
-| Conflict | Can't connect | Another bypass app is running | dis | error · zapret2-gui is running · Raasta can't start while it does. · **Stop it for me** + link "How to stop it yourself", which expands to "In Task Manager, open Details, select **winws.exe** and press End task." | ! red · Can't connect |
-| Couldn't download | Not installed | Couldn't download the engine | dis | error · Check your internet · Raasta couldn't reach GitHub to download the engine. Nothing was changed. · **Retry** | ! red · Not installed |
-| Antivirus | Not installed | Your antivirus removed a file Raasta needs | dis | error · Allow Raasta in your antivirus · Restore the file from quarantine, then press Retry. · **Retry**, with details "The file is WinDivert64.sys, the network driver Raasta uses." | ! red · Not installed |
-| Damaged | Not installed | The download was damaged | dis | error · Nothing was changed · Press Retry to download it again. · **Retry** | ! red · Not installed |
-| No bypass needed | Not needed | `<all test sites>` already open without Raasta | off, label **Turn on anyway** | info · Your sites already open on this connection · Turning Raasta on won't change anything for them. (no button) | × grey · Not needed |
-| No test sites | On | Not checked: no test sites | on | warning · Add a test site so Raasta can check it's working · **Add test sites** (opens Preferences with the add-tile input focused) | – accent · On (not checked) |
-| Not set up | Not set up | Raasta needs the driver to work | dis | **Set up now** only (returns to the driver notice) | × grey · Not set up |
+| State | Layout | State text, or panel icon · title · sentence | Line or link | Button, or panel buttons | Tray badge · tooltip | Menu reason |
+|---|---|---|---|---|---|---|
+| Driver notice (first start) | panel, no dock | shield (`info`) · Raasta needs a network driver · Raasta uses WinDivert, a free Windows driver, to change how your web traffic leaves this PC. Some antivirus apps warn about it. Nothing changes until you continue. | — | **Continue**, **Not now** (goes to Not set up) | – accent · Setting up | setup not finished |
+| Setting up | panel | the ring · Setting up · the setup line (see First start) | — | — | – accent · Setting up | setup not finished |
+| Off | button | Off | — | off · Connect | × grey · Off | — |
+| Connecting | button | Connecting… | — | busy · Cancel | – accent · Connecting | on |
+| Connecting, trying another method | button | Connecting… | line: Trying another method | busy · Cancel | – accent · Connecting | on |
+| Connected | button | Connected | — | on · Disconnect | ✓ green · Connected | on |
+| Some fail (Connected, some test sites don't open) | button | Connected | link: Some test sites don't open › | on · Disconnect | ! amber · Connected, some sites don't open | on |
+| No method works (every method that worked fails, switching on or off) | button | Connected | link: Some test sites don't open ›; the reminder dot always shows | on · Disconnect | ! amber · Connected, some sites don't open | on |
+| On, no method (None pinned) | button | On | link: No method chosen › | on · Disconnect | – accent · On (no method) | on |
+| No internet | button | No internet | line: Raasta will try again when you're back online | on · Disconnect | × grey · No internet | on |
+| Searching | button | Searching… | line: 17 of 33 methods tested · about 4 min left, then the × | busydis, no label, progress on the ring | – accent · Searching | searching… |
+| Conflict | panel | warning (`error`) · Another bypass app is running · zapret2-gui is running. Raasta can't start while it does. | — | **Stop it for me**; then the link "How to stop it yourself" ("Hide the steps" when open), which expands to "In Task Manager, open Details, select **winws.exe** and press End task." | ! red · Can't connect | stop zapret2-gui first |
+| Couldn't download | panel | error (`error`) · Couldn't download the engine · Check your internet, then try again. Nothing was changed. | — | **Retry** | ! red · Not installed | setup not finished |
+| Antivirus | panel | error (`error`) · Your antivirus removed a file · Restore WinDivert64.sys from quarantine, then press Retry. | — | **Retry** | ! red · Not installed | setup not finished |
+| Damaged | panel | error (`error`) · The engine files are damaged · Nothing was changed. Retry downloads them again. | — | **Retry** | ! red · Not installed | setup not finished |
+| Not needed (No bypass needed) | button | Not needed | link: Your test sites already open › | off · Turn on anyway | × grey · Not needed | — |
+| No test sites | button | On | link: Not checked: add test sites › (opens the add input) | on · Disconnect | – accent · On (not checked) | on |
+| Not set up | panel | shield (`none`) · Not set up · Raasta needs the driver to work. | — | **Set up now** (returns to the driver notice) | × grey · Not set up | setup not finished |
+
+- A method switch by fallback looks like Connected; the tray notification names the new
+  method: its title is the method's name and its text "Method switched" (D-d, 2026-12-14:
+  the line it used to carry is gone).
+- Retry on a setup error starts setup again.
 
 **First start:**
-1. **Driver notice.** State "Setting up", button dis. info · Raasta needs a network
-   driver · "Raasta uses WinDivert, a free Windows driver, to change how your web
-   traffic leaves this PC. Some antivirus apps warn about it. Nothing is downloaded until
-   you continue." · **Continue**, **Not now** (Not now goes to *Not set up*).
-2. **Downloading the engine · 3.1 of 9.9 MB** (bar). Skipped when the engine files the
-   installer put in place all check out (D9, 2026-12-14); the strings don't change.
-3. **Checking the files** (indeterminate bar).
-4. **Finding the best method · 12 of 40 tested** (bar).
-
-Steps 2–4 share one message: info · Only this once, about 5–8 minutes · "Blocked sites
-won't open until it finishes. You can close this window.", with the step list. When it
-finishes, the window goes straight to **Connected**, with no "Ready" message.
+1. **Driver notice** (the first row above). Not now goes to *Not set up*.
+2. **Setting up.** The panel's ring and one grey line, with no box, no step list and no
+   thin bar:
+   - "Checking the files": the ring spins.
+   - "Downloading the engine · 3.1 of 9.9 MB": the ring shows the download. Repair only:
+     skipped when the engine files the installer put in place all check out (D9).
+   - "Finding a method that works · 3 tried": the quick start (D11). The ring shows the
+     methods tried out of the catalogue's count.
+3. It ends in **Connected**, with the first method that opens every test site, and no
+   "Ready" message. If none does, *No method works*. No bypass needed and No internet end
+   it as they do on Connect.
 
 ### Dialogs
 
+A dialog opens over the window it was asked from (the main window or Preferences). Its
+buttons share the footer's width.
+
 - **Find the best method?**
-  - From On: "Blocked sites won't open for about 5–8 minutes while Raasta tests 40
-    methods. Raasta turns back on with the best one when it finishes."
-  - From Off: "Raasta tests 40 methods, about 5–8 minutes. Protection is off while it
-    searches. Raasta stays off afterwards."
+  - From On (any state whose menu item is Disconnect): "Raasta tests 33 methods, about
+    5–10 minutes. Meanwhile blocked sites won't open, and other sites may drop for a few
+    seconds now and then. Raasta turns back on with the best one when it finishes."
+  - From Off: "Raasta tests 33 methods, about 5–10 minutes. Other sites may drop for a
+    few seconds now and then. Raasta stays off afterwards."
+  - The count comes from the catalogue.
   - Buttons: **Find the best method** / Cancel.
 - **Stop zapret2-gui?** "This ends zapret2-gui's engine. zapret2-gui itself stays
   installed. Then Raasta connects." Buttons: **Stop it and connect** / Cancel.
 
 ### Tray
 
-- **Menu:** Connect or Disconnect (greyed with a reason when unavailable, e.g. "stop
-  zapret2-gui first"), **Open Raasta**, **Quit**.
-- **Icon:** the logo plus a state badge (table above). Tooltip "Raasta · `<tooltip>`".
+- **Menu:** Connect or Disconnect (greyed with a reason in brackets when unavailable, as
+  in the state table), **Open Raasta**, **Quit**.
+- **Icon:** the logo plus a state badge (state table). The "–" badge uses the app's
+  accent, so it's crimson unless Use the Windows accent colour is on.
 
 ## Preferences
 
@@ -136,39 +193,82 @@ The cards are in this order: **Method, Sites, General**.
 
 ### Method
 
-1. **Using:** "Using" (or "Will use" when Off), then the method name, then signal bars
-   with a word and time.
-   - Speed (A19): 3 bars green "Fast" under 200 ms; 2 bars yellow "A little slow" for
-     200–499 ms; 1 bar red "Slow" from 500 ms.
-   - When the method misses a test site: grey bars and "Opens 3 of 4".
-   - No test sites: "Not checked". Off: "Off".
-2. **Test sites:** tiles in a 2-column grid. Each tile has the short name, a status mark,
-   a result, and a **× on the tile** that removes it. The last tile is **+ Add**; it
-   turns into an input ("A site, like www.reddit.com") with Add and cancel.
-   - **Opens with Raasta:** a filled dot in the speed colour, "Opens · 182 ms" in that
-     colour.
-   - **Opens without Raasta:** a hollow neutral dot, "Opens without Raasta · 340 ms"
-     (the time in the speed colour).
-   - **Blocked:** a red **✕** icon (never a dot), "Blocked · **Find the best
-     method**". The second part is a link that opens the Find dialog. It reads plain
-     "Blocked" when a search can't start.
-   - **Other:** "Checking…" (right after Add, or during Try again), "Being tested"
-     (during a search), "Not checked yet" (before setup).
+1. **Using:** a small label, the method name (its group, then its name, e.g. "PTCL fake
+   (md5)"), then signal bars with words.
+
+   | When | Label | Name | Bars and words |
+   |---|---|---|---|
+   | Connected, all test sites open | Using | the method | Speed (A19): 3 bars green "Fast · 182 ms" under 200 ms; 2 bars yellow "A little slow · N ms" for 200–499 ms; 1 bar red "Slow · N ms" from 500 ms |
+   | Some fail | Using | the method | grey bars, "Opens 6 of 8" (it counts every test site) |
+   | No method works | Using | the method | in red: "Doesn't open your sites" |
+   | Connecting | Using | the method being tried | grey, "Checking…" |
+   | No internet | Using | the method | grey, "No internet" |
+   | No test sites | Using | the method | grey, "Not checked" |
+   | Off, Not needed, Conflict | Will use | the method | grey, "Off" |
+   | Searching | Using | None while searching | grey, "Searching" |
+   | First start, setup errors, Not set up | Using | No method yet | grey, "Available after setup" |
+   | None pinned | Using | None | grey, "No bypass" |
+
+   - While a method (or None) is pinned: "**Pinned** · Unpin" under the name.
+   - Picking a method that doesn't open every test site shows the note "This method
+     doesn't open X." with **Keep** / **Undo**. None shows no note.
+2. **Test sites:** the label "Test sites", with **Check now** to its right: a small
+   refresh icon button (tooltip "Check now", accessible name "Check the test sites now").
+   - Check now probes every test site once (3 probes each, 2 of 3 to open). The tiles show
+     "Checking…", then their result. During setup, and when Off, it checks without a
+     bypass. It's disabled while connecting, while searching and with no test sites.
+   - Tiles sit in a grid (two columns in the narrow window). Each tile has a mark, the
+     short name (the domain is its tooltip), one result line and a **× on the tile**
+     (tooltip "Remove `<domain>`") that removes it. The last tile is **+ Add**; it turns
+     into an input ("A site, like www.reddit.com") with Add and a cancel ×.
+   - **The result line** says only whether the site opens right now, and why not (D-g,
+     D-m). It never wraps; it's cut with "…" if it has to be. The hover hint is a small
+     popup on the line and its accessible description.
+
+     | What came back | Mark | Line | Hover hint |
+     |---|---|---|---|
+     | 1xx–4xx | a dot in the speed colour | Opens · 403 · 182 ms (in the speed colour) | Opens. The site answered HTTP 403 in 182 ms. Any answer, 403 included, means Raasta got through. |
+     | 5xx | an amber dot | Site error · 503 (amber) | The site answered HTTP 503: it has a problem of its own. Raasta got through, so this counts as open. |
+     | TCP connected, then cut | a red **✕** (never a dot) | Connection cut (red) | Doesn't open: the connection was cut after it started. Another method may open it. |
+     | A false DNS answer | a red ✕ | DNS block (red) | Doesn't open: your provider gives a false address for this site. No method can fix this. |
+     | No connection, while other test sites connect | a red ✕ | No connection (red) | Doesn't open: no connection at all. The site may be down, or its address is blocked. No method can fix this. |
+     | A mix of reasons | a red ✕ | Doesn't open (red) | none |
+
+     Under 2 of 3, the reason shown is the one seen in at least 2 of the 3 probes.
+   - **Other lines,** with an accent ring as the mark: "Checking…" (right after Add,
+     during Check now, while connecting) and "Being tested" (a site blocked without
+     Raasta, during a search). With an empty ring: "Not checked yet" (before setup) and
+     "No internet" (in No internet).
+   - With None pinned, the tiles show what opens without a bypass.
    - **No test sites:** "Add a test site so Raasta can check it's working.", with
      **Restore default sites**.
-   - The defaults are `www.deviantart.com`, `x.com`, `www.youtube.com` and `discord.com`,
-     shown as DeviantArt, X, YouTube and Discord. Other sites show their domain.
+   - The defaults, for a new config: `www.google.com`, `www.youtube.com`, `discord.com`,
+     `x.com`, `www.wikipedia.org`, `archlinux.org`, `www.deviantart.com` and `proton.me`,
+     shown as Google, YouTube, Discord, X, Wikipedia, Arch Linux, DeviantArt and Proton.
+     Other sites show their domain.
 3. **Find the best method** (accent) and **Choose ▾**. Under them: "Finds the method that
    opens all your test sites, then picks the fastest."
-   - **Choose ▾** is a dropdown of every method in rank order, in two groups: "Open all
-     your test sites (n)" and "Don't open all of them (n)". A group's heading is hidden
-     when the group is empty.
-   - Each row shows the name, signal bars and the time in the speed colour, or "Opens 3
-     of 4 · X blocked".
-   - **Every row can be picked.** Picking pins the method, and the card shows "Pinned ·
-     **Unpin**".
-   - Picking a failing method shows the inline note "This method doesn't open X." with
-     **Keep** / **Undo**.
+   - Find the best method opens the dialog. It's disabled during setup (first start, setup
+     errors, Not set up), in Conflict and with no test sites.
+   - **While searching,** the two buttons give way to **Cancel** (a plain button) and, under
+     it, "17 of 33 methods tested · about 4 min left" over a thin progress bar.
+   - **Choose ▾** is disabled during setup and while searching. It's a dropdown of every
+     method, each row numbered in rank order, in two groups: "Open all your test sites
+     (n)" and "Don't open all of them (n)". A group's heading is hidden when the group is
+     empty.
+   - Each row shows the name, a second line and signal bars: "Opens all 8 · 182 ms" (the
+     time in the speed colour), or "Opens 6 of 8 · DeviantArt and Proton don't open" with
+     grey bars ("doesn't open" for one site).
+   - **Before the first full ranking** (after a quick start), the rows are in catalogue
+     order, PTCL first. A method that hasn't been tested has no second line and grey
+     bars.
+   - Last comes the heading "No method" and the row **None** · "Raasta stays on but
+     changes nothing", with no number and no bars.
+   - **Every row can be picked.** Picking pins it: a tick on the row, and the card shows
+     "Pinned · **Unpin**". The row in use has an accent bar at its left.
+   - **None** runs no engine: traffic passes untouched. The main window shows "On" with
+     "No method chosen ›". Health checks and fallback pause. It survives restarts, and
+     Find the best method unpins it, as with any pin.
    - The dropdown opens upward when there's more room above.
 4. **Switch automatically if it stops working:** a switch, on by default.
    - While a method is pinned, it's off and disabled, with "Off while a method is
@@ -205,9 +305,13 @@ The cards are in this order: **Method, Sites, General**.
 ### General
 
 - **Start with Windows:** a switch, off.
-- **Check every:** 1 minute, 5 minutes (default), 15 minutes or 30 minutes.
+- **Use the Windows accent colour:** a switch, off. On, the accent is the Windows accent
+  instead of crimson, at once, in both windows and the tray badge.
+- **Check every:** 15 minutes, 30 minutes, 1 hour (the default), 2 hours or 3 hours.
+- **Remind me to find the best method:** "When Raasta hasn't been used for a while".
+  Always, After 7 days, After 15 days (the default), After 30 days or Never.
 - **Size of Raasta:** "Makes the text and windows bigger or smaller."
-  - The choices are the scales above.
+  - The choices are the scales above; 1× reads "1× (default)".
   - Picking a new value shows **Apply** and "Raasta's windows will reopen at the new size.
     The connection stays on."
   - Picking the original value again hides Apply.
@@ -224,25 +328,40 @@ The cards are in this order: **Method, Sites, General**.
 - Ranked tables or a Methods page.
 - Tabs, a navigation pane or a dashboard.
 - Wide layouts for the main window.
-- A "Check now" button.
+- Message bubbles on the main window, a ≡ menu, or a step list during setup
+  (2026-12-14).
+- A ranking that starts on its own, on first start or in the background (D11).
 - Two simultaneous site lists.
 - Hide-able cards.
-- Shadows or pulsing animations (Slint software renderer).
+- Shadows, or pulsing animations other than the Connecting border (Slint software
+  renderer; the breathing border was decided 2026-12-14).
+
+Back in the app since 2026-12-14: **Check now** (in Preferences, next to "Test sites") and
+Find the best method on the main window (the Best method icon button).
 
 ## Where the mock differs (UI-SPEC wins; don't re-flag)
 
-- The mock has a consent line under the driver notice; UI-SPEC has none.
-- The mock shows an indeterminate bar under Connecting; UI-SPEC has none.
-- In some-fail, the mock gives the accent to Find the best method. UI-SPEC gives it to the
-  first button, Try again.
-- The mock draws `busydis` as a grey button (see Button looks).
+- The mock draws the Searching button's glyph in the accent; UI-SPEC draws it in the
+  disabled text colour (see Button looks).
+- The mock's Sites card and add-tile notes use older wording ("That doesn't look like a
+  site address. Try something like hbl.com.", "… is already in this list.", "Added.
+  Raasta will leave it alone." and others). UI-SPEC's notes win.
+- The mock's About lists only zapret2 and WinDivert; UI-SPEC's full credits win.
+- The mock always shows Choose ▾ ranked; the unranked order before the first full ranking
+  is UI-SPEC's.
+- The mock never shows the "Doesn't open" line for a mix of reasons.
 
 ## Mock-only data (not product facts)
 
 Invented for the mock:
-- the timings (182, 620, 340 and 71 ms);
-- "17 of 40", "3.1 of 9.9 MB" and "18:44";
-- methods 8–40, named "catalogue method N";
-- the example list entries (hbl.com, nadra.gov.pk, meezanbank.com, the wixmp host).
+- the timings (64, 340, 71, 120, 150, 290, 182 and 260 ms on the tiles; 182, 195, 240,
+  251, 540 and 210 ms for methods);
+- "17 of 33", "3 tried", "3.1 of 9.9 MB" and the progress drawn on the rings;
+- methods 8–33, named "catalogue method N", and which sites each fails;
+- the demo sites: an added site containing telegram shows No connection; 1337x,
+  piratebay or torrent shows DNS block; "down" answers 503;
+- the example list entries (hbl.com, nadra.gov.pk, meezanbank.com, the wixmp host,
+  st.deviantart.net);
+- "Version 0.1.0" in About, and the tray clock.
 
-The real values come from the engine and the catalogue.
+The real values come from the engine, the catalogue and Raasta's own probes.

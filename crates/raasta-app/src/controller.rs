@@ -10,11 +10,11 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use raasta_core::catalogue::{self, Paths};
-use raasta_core::chain::{Chain, Conn};
+use raasta_core::chain::{Chain, Conn, NO_METHOD};
 use raasta_core::config::{self, Config, Mode, DEFAULT_TEST_SITES};
 use raasta_core::domains::{check_add, normalize, AddError};
-use raasta_core::state::{Baseline, State};
-use raasta_core::{rank, Engine, Outcome, RankResult, Strategy};
+use raasta_core::state::{remind_due, Baseline, State};
+use raasta_core::{rank, verdicts, Engine, Outcome, RankResult, Strategy, Verdict};
 use raasta_engine::download::{self, SetupError, Step};
 use raasta_engine::{autostart, sites, winws::Winws};
 use raasta_scan::probe::Curl;
@@ -22,7 +22,7 @@ use raasta_scan::runner::{self, End, Progress, Ranking};
 
 use crate::app::{log, with, Action, App};
 use crate::platform;
-use crate::view::{self, Method, Recheck, TestSite, UiState};
+use crate::view::{self, Method, TestSite, UiState};
 
 /// The first "min left" estimate, before any method is done.
 const SECS_PER_METHOD: u32 = 10;
@@ -48,16 +48,20 @@ pub struct Ctl {
     watch: slint::Timer,
     /// Strategy ids in `Model::methods` order.
     rows: Vec<String>,
-    /// The latest time per test site.
-    ms: BTreeMap<String, u32>,
-    /// Test sites waiting for their first check.
+    /// What the last check found per site with no bypass running, and with the current method (D-m).
+    seen_off: BTreeMap<String, Verdict>,
+    seen_on: BTreeMap<String, Verdict>,
+    /// Test sites waiting for a check (after Add, or Check now).
     checking: Vec<String>,
-    last_worked: String,
     search: Option<Search>,
+    /// The quick start is walking: methods tried so far (QS1).
+    quick: Option<u32>,
+    /// `last_used` as it was at launch, for the reminder (QS6), and whether a search is due.
+    used_before: Option<String>,
+    find_due: bool,
     undo_pin: Option<Option<String>>,
     /// Asked for while the engine was out; run when it's back.
     queue: Queue,
-    recheck: Recheck,
     applying: bool,
     /// "winws2.exe (PID 1234)" (Conflict details).
     foreign: String,
@@ -68,11 +72,12 @@ struct Queue {
     connect: bool,
     find: bool,
     check: Vec<String>,
+    /// A job that needed the engine while a worker had it (the quick start's, a method start): it runs first.
+    job: Option<(Kind, Job)>,
 }
 
 struct Search {
     from_on: bool,
-    first: bool,
     started: Instant,
     prev: Option<String>,
 }
@@ -83,6 +88,8 @@ enum Kind {
     Check,
     /// Baselines only, with the engine off.
     Baseline,
+    /// The quick start's baseline: then No internet, No bypass needed or the walk (QS1).
+    Quick,
 }
 
 struct Job {
@@ -132,6 +139,17 @@ impl Ctl {
         self.strategies.iter().find(|s| s.id == id).cloned()
     }
 
+    /// The method Raasta last landed on, while the catalogue still has it (QS5).
+    fn remembered(&self) -> Option<String> {
+        self.state.method.clone().filter(|m| self.strategy(m).is_some())
+    }
+
+    /// What Connect would start (ignoring a pin): the remembered method, else the top of the order.
+    fn next_method(&self) -> Option<String> {
+        self.remembered()
+            .or_else(|| self.chain.order().first().map(|s| s.to_string()))
+    }
+
     fn load_catalogue(&mut self) {
         let dir = config::engine_dir();
         if let Err(e) = download::write_vendored(&dir) {
@@ -159,6 +177,26 @@ impl Ctl {
             }
         }
         self.chain.set_ranking(ranked);
+        self.chain.unranked = !self.ranked();
+    }
+
+    /// The reminder dot's rule (QS6), against `last_used` as it was at launch.
+    fn refresh_due(&mut self) {
+        self.find_due = remind_due(
+            self.cfg.remind_days,
+            self.state.last_rank.as_deref(),
+            self.used_before.as_deref(),
+            &platform::now().0,
+        );
+    }
+
+    /// `last_used` is the date of the last launch or Connect.
+    fn mark_used(&mut self) {
+        let today = platform::now().0;
+        if self.state.last_used.as_deref() != Some(today.as_str()) {
+            self.state.last_used = Some(today);
+            self.save_state();
+        }
     }
 
     fn sync_chain(&mut self) {
@@ -199,29 +237,21 @@ impl Ctl {
         }
     }
 
+    /// Probes with no bypass: the baseline (2 of 3, D-j) and the tiles while off. No internet changes nothing.
     fn record_baseline(&mut self, outcomes: &[(String, Outcome)]) {
         if outcomes.iter().all(|(_, o)| *o == Outcome::Unreachable) {
             return;
         }
-        for (site, o) in outcomes {
-            let b = if o.is_through() {
-                Baseline::Open
-            } else {
-                Baseline::Blocked
-            };
+        for (site, v) in verdicts(outcomes) {
+            let b = if v.opens() { Baseline::Open } else { Baseline::Blocked };
             self.state.baseline.insert(site.clone(), b);
+            self.seen_off.insert(site, v);
         }
-        self.record_ms(outcomes);
         self.save_state();
     }
 
-    fn record_ms(&mut self, outcomes: &[(String, Outcome)]) {
-        for (site, o) in outcomes {
-            if let Outcome::Through { tls_ms, .. } = o {
-                self.ms.insert(site.clone(), *tls_ms);
-            }
-            self.checking.retain(|c| c != site);
-        }
+    fn record_seen(&mut self, outcomes: &[(String, Outcome)]) {
+        self.seen_on.extend(verdicts(outcomes));
     }
 }
 
@@ -249,8 +279,9 @@ impl App {
         } else {
             Err(SetupError::Download)
         };
-        let ranked = state.as_ref().is_some_and(|s| s.last_rank.is_some());
-        let ui = match (ranked, verified) {
+        // Set up: a full ranking or the quick start has run (QS5).
+        let set_up = state.as_ref().is_some_and(|s| s.set_up());
+        let ui = match (set_up, verified) {
             (true, Ok(())) => UiState::Off,
             (true, Err(e)) if installed => setup_error(e),
             _ => UiState::SetupDriver,
@@ -268,19 +299,24 @@ impl App {
             timer: slint::Timer::default(),
             watch: slint::Timer::default(),
             rows: Vec::new(),
-            ms: BTreeMap::new(),
+            seen_off: BTreeMap::new(),
+            seen_on: BTreeMap::new(),
             checking: Vec::new(),
-            last_worked: String::new(),
             search: None,
+            quick: None,
+            used_before: None,
+            find_due: false,
             undo_pin: None,
             queue: Queue::default(),
-            recheck: Recheck::No,
             applying: false,
             foreign: String::new(),
         };
         c.sync_chain();
+        c.used_before = c.state.last_used.clone();
+        c.refresh_due();
         if ui == UiState::Off {
             c.load_catalogue();
+            c.mark_used();
         }
         let reconnect = tray && c.cfg.was_connected && ui == UiState::Off;
         *self.ctl.borrow_mut() = Some(c);
@@ -297,31 +333,8 @@ impl App {
             Action::StartSetup => self.setup(),
             Action::NotNow => self.show(Some(UiState::NotSetUp)),
             Action::SetUp => self.show(Some(UiState::SetupDriver)),
-            Action::Recheck => {
-                self.ctl().recheck = Recheck::Checking;
-                let probe = self.ctl().connect_sites();
-                self.show(Some(self.conn_ui()));
-                self.spawn(
-                    Kind::Check,
-                    Job {
-                        baseline: Vec::new(),
-                        start: None,
-                        probe,
-                    },
-                );
-            }
-            Action::FindBest => self.find_best(false),
-            Action::TryNext => {
-                let next = {
-                    let mut c = self.ctl();
-                    if c.cfg.pinned.take().is_some() {
-                        c.save_cfg();
-                        c.sync_chain();
-                    }
-                    c.chain.try_next()
-                };
-                self.after_chain(Conn::Trouble { all_failing: false }, next);
-            }
+            Action::CheckNow => self.check_now(),
+            Action::FindBest => self.find_best(),
             Action::CancelSearch => self.ctl().cancel.store(true, Ordering::Relaxed),
             Action::StopForeign => {
                 let r = self.ctl().engine.as_ref().map(|e| e.end_foreign());
@@ -352,16 +365,32 @@ impl App {
                 }
                 self.reconnect_or_show();
             }
-            Action::Unpin => {
+            Action::PickNone => {
                 {
+                    let mut c = self.ctl();
+                    c.undo_pin = Some(c.cfg.pinned.replace(NO_METHOD.into()));
+                    c.save_cfg();
+                    c.sync_chain();
+                }
+                self.model.borrow_mut().pick_note = false;
+                self.reconnect_or_show();
+            }
+            Action::Unpin => {
+                let none = {
                     let mut c = self.ctl();
                     c.cfg.pinned = None;
                     c.undo_pin = None;
                     c.save_cfg();
                     c.sync_chain();
-                }
+                    c.chain.state == Conn::NoMethod
+                };
                 self.model.borrow_mut().pick_note = false;
-                self.show(None);
+                // Unpinning None: a method runs again.
+                if none {
+                    self.connect(None);
+                } else {
+                    self.show(None);
+                }
             }
             Action::Keep => {
                 self.model.borrow_mut().pick_note = false;
@@ -399,7 +428,8 @@ impl App {
                     let mut c = self.ctl();
                     c.cfg.test_sites.retain(|t| *t != d);
                     c.state.baseline.remove(&d);
-                    c.ms.remove(&d);
+                    c.seen_off.remove(&d);
+                    c.seen_on.remove(&d);
                     c.save_cfg();
                     c.save_state();
                     c.sync_chain();
@@ -508,6 +538,23 @@ impl App {
                 self.arm_timer();
                 self.show(None);
             }
+            Action::SetRemind(r) => {
+                {
+                    let mut c = self.ctl();
+                    c.cfg.remind_days = r;
+                    c.save_cfg();
+                    c.refresh_due();
+                }
+                self.show(None);
+            }
+            Action::SetSystemAccent(on) => {
+                {
+                    let mut c = self.ctl();
+                    c.cfg.system_accent = on;
+                    c.save_cfg();
+                }
+                self.show(None);
+            }
             Action::OpenConfigFolder => {
                 let _ = std::process::Command::new("explorer.exe")
                     .arg(config::data_dir())
@@ -539,28 +586,48 @@ impl App {
     fn sync(&self) {
         let mut c = self.ctl();
         let tests = c.cfg.test_sites.clone();
+        let st = c.chain.state;
+        let on = !matches!(st, Conn::Off | Conn::NoMethod);
+        // The current method's time from its last check, for a method no search has timed yet.
+        let mut live_tls: Vec<u32> = (tests.iter())
+            .filter_map(|t| match c.seen_on.get(t) {
+                Some(Verdict::Opens { tls_ms, .. }) => Some(*tls_ms),
+                _ => None,
+            })
+            .collect();
+        live_tls.sort_unstable();
+        let live_ms = live_tls.get(live_tls.len() / 2).copied();
         let mut rows: Vec<(String, Method)> = (c.chain.order().into_iter())
             .map(|id| {
                 let r = c.state.result.iter().find(|r| r.id == id);
-                let mut fails = r.map_or_else(|| tests.clone(), |r| r.failed_sites.clone());
-                if let Some((_, f)) = c.chain.demoted.iter().find(|(d, _)| d == id) {
+                let demoted = c.chain.demoted.iter().find(|(d, _)| d == id);
+                // The current method passed its last check: it opens every test site even before a search.
+                let passing_now =
+                    on && c.chain.current.as_deref() == Some(id) && matches!(st, Conn::Connected | Conn::Switched);
+                let mut fails = r.map_or_else(Vec::new, |r| r.failed_sites.clone());
+                if let Some((_, f)) = demoted {
                     fails.extend(f.iter().cloned());
                 }
                 fails.retain(|f| tests.contains(f));
+                let mut ms = r.filter(|r| r.through > 0).map(|r| r.median_tls_ms);
+                if passing_now {
+                    fails.clear();
+                    ms = ms.or(live_ms);
+                }
                 let name = c.strategies.iter().find(|s| s.id == id).map_or(id, |s| s.name.as_str());
-                let ms = r.filter(|r| r.through > 0).map(|r| r.median_tls_ms);
                 let m = Method {
                     name: name.to_string(),
                     ms,
                     fails,
+                    tested: r.is_some() || demoted.is_some() || passing_now,
                 };
                 (id.to_string(), m)
             })
             .collect();
-        rows.sort_by_key(|(_, m)| !(m.fails.is_empty() && !tests.is_empty()));
+        rows.sort_by_key(|(_, m)| view::group(m, tests.len()));
         let pos = |id: Option<&str>| id.and_then(|id| rows.iter().position(|(r, _)| r == id));
-        let using = match c.chain.state {
-            Conn::Off => c.chain.order().first().map(|s| s.to_string()),
+        let using = match st {
+            Conn::Off => c.next_method(),
             _ => c.chain.current.clone(),
         };
         let mut m = self.model.borrow_mut();
@@ -568,12 +635,21 @@ impl App {
             .map(|d| TestSite {
                 domain: d.clone(),
                 blocked: c.state.baseline.get(d) != Some(&Baseline::Open),
-                ms: c.ms.get(d).copied(),
+                seen: if on {
+                    c.seen_on.get(d).or(c.seen_off.get(d))
+                } else {
+                    c.seen_off.get(d)
+                }
+                .copied(),
                 checking: c.checking.contains(d),
             })
             .collect();
         m.in_use = pos(using.as_deref()).unwrap_or(0);
         m.pinned = pos(c.cfg.pinned.as_deref());
+        m.none_pinned = c.cfg.pinned.as_deref() == Some(NO_METHOD);
+        m.remind_days = c.cfg.remind_days;
+        m.find_due = c.find_due;
+        m.system_accent = c.cfg.system_accent;
         m.failing = c.chain.failing.clone();
         m.fallback = c.cfg.fallback;
         m.mode = c.cfg.mode;
@@ -593,15 +669,13 @@ impl App {
             Conn::Off => UiState::Off,
             Conn::Connecting => UiState::Connecting,
             Conn::FallingBack => UiState::FallingBack,
-            Conn::Connected => UiState::Connected,
-            Conn::SomeFail => UiState::SomeFail { recheck: c.recheck },
-            Conn::Switched => UiState::Switched,
+            // A switch looks like Connected; switching off looks like Some fail (D-f).
+            Conn::Connected | Conn::Switched => UiState::Connected,
+            Conn::SomeFail | Conn::Trouble { all_failing: false } => UiState::SomeFail,
             Conn::Trouble { all_failing: true } => UiState::Trouble,
-            Conn::Trouble { all_failing: false } => UiState::TroubleSwitchingOff,
-            Conn::NoInternet => UiState::NoInternet {
-                last_worked: c.last_worked.clone(),
-            },
+            Conn::NoInternet => UiState::NoInternet,
             Conn::Unchecked => UiState::NoTestSites,
+            Conn::NoMethod => UiState::NoMethod,
         }
     }
 
@@ -647,15 +721,32 @@ impl App {
                 c.queue.connect = true;
                 return;
             }
-            let Some(id) = c.chain.connect(prefer.as_deref()) else {
+            let prefer = prefer.or_else(|| c.remembered());
+            // The tiles show this connection's checks, not the last one's.
+            c.seen_on.clear();
+            let id = c.chain.connect(prefer.as_deref());
+            if id.is_none() && c.chain.state != Conn::NoMethod {
                 return;
-            };
-            c.recheck = Recheck::No;
+            }
             if !c.cfg.was_connected {
                 c.cfg.was_connected = true;
                 c.save_cfg();
             }
-            id
+            c.mark_used();
+            match id {
+                Some(id) => id,
+                None => {
+                    // None is pinned (D-h): on, with nothing running. A worker drops what it started.
+                    c.epoch.fetch_add(1, Ordering::Relaxed);
+                    if let Some(e) = c.engine.as_mut() {
+                        e.stop();
+                    }
+                    drop(c);
+                    self.arm_timer();
+                    self.show(Some(UiState::NoMethod));
+                    return;
+                }
+            }
         };
         self.show(Some(UiState::Connecting));
         self.start(id);
@@ -713,6 +804,8 @@ impl App {
         let (seq, epoch, mine, engine) = {
             let mut c = self.ctl();
             if needs_engine && c.engine.is_none() {
+                // Dropping it could strand the UI (setup stuck on "Checking the files"): it waits for the engine.
+                c.queue.job = Some((kind, job));
                 return;
             }
             c.seq += 1;
@@ -756,10 +849,18 @@ impl App {
         let q = {
             let mut c = self.ctl();
             c.engine = Some(engine);
-            std::mem::take(&mut c.queue)
+            match c.queue.job.take() {
+                Some(job) => Err(job),
+                None => Ok(std::mem::take(&mut c.queue)),
+            }
+        };
+        // A waiting job first; the rest of the queue waits for the engine to come back from it.
+        let q = match q {
+            Ok(q) => q,
+            Err((kind, job)) => return self.spawn(kind, job),
         };
         if q.find {
-            self.find_best(false);
+            self.find_best();
         } else if !q.check.is_empty() {
             self.check_new(q.check);
         } else if q.connect {
@@ -775,12 +876,22 @@ impl App {
         let (was, next) = {
             let mut c = self.ctl();
             c.record_baseline(&d.baseline);
-            c.record_ms(&d.probes);
-            if seq != c.seq || epoch != c.epoch.load(Ordering::Relaxed) || kind == Kind::Baseline {
+            for (site, _) in d.baseline.iter().chain(&d.probes) {
+                c.checking.retain(|s| s != site);
+            }
+            // The quick start's baseline stays valid when a newer job (Check now, an added site) ran meanwhile.
+            if kind == Kind::Quick && epoch == c.epoch.load(Ordering::Relaxed) {
+                drop(c);
+                self.quick_baseline(&d.baseline);
+                return;
+            }
+            if seq != c.seq || epoch != c.epoch.load(Ordering::Relaxed) || kind != Kind::Check {
                 drop(c);
                 self.show(None);
                 return;
             }
+            // Only the current job's probes describe the method that runs now.
+            c.record_seen(&d.probes);
             let was = c.chain.state;
             let next = if d.start_failed {
                 c.chain.start_failed()
@@ -806,6 +917,8 @@ impl App {
             let mut c = self.ctl();
             c.foreign = format!("{name} (PID {pid})");
             c.epoch.fetch_add(1, Ordering::Relaxed);
+            c.quick = None;
+            c.queue = Queue::default();
             c.chain.disconnect();
             c.timer.stop();
             if let Some(e) = c.engine.as_mut() {
@@ -828,7 +941,7 @@ impl App {
         let (gone, on, ranked) = {
             let c = self.ctl();
             let gone = c.engine.as_ref().is_some_and(|e| e.foreign().is_empty());
-            (gone, c.cfg.was_connected, c.ranked())
+            (gone, c.cfg.was_connected, c.state.set_up())
         };
         if !gone {
             return;
@@ -844,22 +957,30 @@ impl App {
     /// After a chain event: start the next method of the walk, or show where it landed.
     fn after_chain(self: &Rc<Self>, was: Conn, next: Option<String>) {
         if let Some(id) = next {
-            self.show(Some(UiState::FallingBack));
+            let ui = {
+                let mut c = self.ctl();
+                let total = c.strategies.len() as u32;
+                match c.quick.as_mut() {
+                    Some(tried) => {
+                        *tried += 1;
+                        UiState::SetupQuick { tried: *tried, total }
+                    }
+                    None => UiState::FallingBack,
+                }
+            };
+            self.show(Some(ui));
             self.start(id);
             return;
         }
         let switched = {
             let mut c = self.ctl();
             let st = c.chain.state;
-            if matches!(st, Conn::Connected | Conn::Switched) {
-                c.last_worked = platform::now().1;
-            }
-            if c.recheck == Recheck::Checking {
-                c.recheck = if st == Conn::SomeFail {
-                    Recheck::Done
-                } else {
-                    Recheck::No
-                };
+            // The quick start ends where the walk lands (QS3, QS4).
+            c.quick = None;
+            // The method it landed on is the one Connect starts next time, across launches (QS5).
+            if matches!(st, Conn::Connected | Conn::Switched) && c.state.method != c.chain.current {
+                c.state.method = c.chain.current.clone();
+                c.save_state();
             }
             if std::mem::take(&mut c.applying) {
                 self.applied();
@@ -870,7 +991,7 @@ impl App {
         self.arm_timer();
         self.show(Some(self.conn_ui()));
         if let Some(name) = switched {
-            platform::notify(&name, &view::front(&self.model.borrow()).line);
+            platform::notify(&name, "Method switched");
         }
     }
 
@@ -912,7 +1033,7 @@ impl App {
             c.queue = Queue::default();
             c.chain.disconnect();
             c.timer.stop();
-            c.recheck = Recheck::No;
+            c.quick = None;
             if let Some(e) = c.engine.as_mut() {
                 e.stop();
             }
@@ -920,6 +1041,49 @@ impl App {
             c.save_cfg();
         }
         self.show(Some(UiState::Off));
+    }
+
+    /// Check now (D-i): every test site, with the method that runs, or with no bypass when none does (Off, None,
+    /// during setup). Its result feeds the chain like a health check.
+    fn check_now(self: &Rc<Self>) {
+        let job = {
+            let mut c = self.ctl();
+            let sites = c.cfg.test_sites.clone();
+            for s in &sites {
+                if !c.checking.contains(s) {
+                    c.checking.push(s.clone());
+                }
+            }
+            if matches!(c.chain.state, Conn::Off | Conn::NoMethod) {
+                if c.engine.is_none() {
+                    c.queue.check.extend(sites);
+                    None
+                } else {
+                    Some((
+                        Kind::Baseline,
+                        Job {
+                            baseline: sites,
+                            start: None,
+                            probe: Vec::new(),
+                        },
+                    ))
+                }
+            } else {
+                let probe = c.connect_sites();
+                Some((
+                    Kind::Check,
+                    Job {
+                        baseline: Vec::new(),
+                        start: None,
+                        probe,
+                    },
+                ))
+            }
+        };
+        self.show(None);
+        if let Some((kind, job)) = job {
+            self.spawn(kind, job);
+        }
     }
 
     /// New test sites: "Checking…", then their result without Raasta. While connected the engine stops for that
@@ -975,6 +1139,7 @@ impl App {
         let dir = config::engine_dir();
         // Damaged (also: no usable method) downloads again even when the files check out.
         let force = self.model.borrow().state == UiState::Damaged;
+        self.show(Some(UiState::SetupVerify));
         std::thread::spawn(move || {
             let verified = if force {
                 Err(SetupError::Damaged)
@@ -999,7 +1164,7 @@ impl App {
                     if a.ctl().strategies.is_empty() {
                         a.show(Some(UiState::Damaged));
                     } else {
-                        a.find_best(true);
+                        a.quick_start();
                     }
                 }
                 Err(e) => a.show(Some(setup_error(e))),
@@ -1007,9 +1172,60 @@ impl App {
         });
     }
 
-    /// Find the best method (A7), or the first-start ranking. Protection is off while it runs.
-    fn find_best(self: &Rc<Self>, first: bool) {
-        let from_on = !first && self.model.borrow().state.live();
+    /// Setup ends in a quick start (D11, QS1): the baseline first, then methods in catalogue order until one opens
+    /// every test site. "Checking the files" stays up during the baseline.
+    fn quick_start(self: &Rc<Self>) {
+        let sites = self.ctl().cfg.test_sites.clone();
+        if sites.is_empty() {
+            self.quick_baseline(&[]);
+            return;
+        }
+        let job = Job {
+            baseline: sites,
+            start: None,
+            probe: Vec::new(),
+        };
+        self.spawn(Kind::Quick, job);
+    }
+
+    /// The quick start's baseline is in: No internet (Continue tries again), No bypass needed, or the walk.
+    fn quick_baseline(self: &Rc<Self>, baseline: &[(String, Outcome)]) {
+        if !baseline.is_empty() && baseline.iter().all(|(_, o)| *o == Outcome::Unreachable) {
+            self.show(Some(UiState::SetupDriver));
+            return;
+        }
+        let all_open = !baseline.is_empty() && verdicts(baseline).iter().all(|(_, v)| v.opens());
+        let id = {
+            let mut c = self.ctl();
+            // Set up from now on: the driver notice doesn't come back (QS5).
+            c.state.quick_start = true;
+            c.save_state();
+            if all_open {
+                None
+            } else {
+                let id = c.chain.quick_start();
+                if id.is_some() {
+                    c.quick = Some(1);
+                    c.cfg.was_connected = true;
+                    c.save_cfg();
+                    c.mark_used();
+                }
+                id
+            }
+        };
+        match id {
+            Some(id) => {
+                let total = self.ctl().strategies.len() as u32;
+                self.show(Some(UiState::SetupQuick { tried: 1, total }));
+                self.start(id);
+            }
+            None => self.show(Some(UiState::NoBypassNeeded)),
+        }
+    }
+
+    /// Find the best method (A7). Protection is off while it runs, and it ends any pin, None included (D-h).
+    fn find_best(self: &Rc<Self>) {
+        let from_on = self.model.borrow().state.live();
         let (state, job) = {
             let mut c = self.ctl();
             let Some(mut engine) = c.engine.take() else {
@@ -1017,6 +1233,12 @@ impl App {
                 return;
             };
             c.epoch.fetch_add(1, Ordering::Relaxed);
+            c.queue.job = None;
+            if c.cfg.pinned.take().is_some() {
+                c.undo_pin = None;
+                c.save_cfg();
+                c.sync_chain();
+            }
             let prev = c.chain.current.clone().filter(|_| from_on);
             c.chain.disconnect();
             c.timer.stop();
@@ -1025,20 +1247,15 @@ impl App {
             c.cancel.store(false, Ordering::Relaxed);
             c.search = Some(Search {
                 from_on,
-                first,
                 started: Instant::now(),
                 prev,
             });
             let total = c.strategies.len() as u32;
-            let state = if first {
-                UiState::SetupRank { tested: 0, total }
-            } else {
-                UiState::Searching {
-                    tested: 0,
-                    total,
-                    minutes_left: (total * SECS_PER_METHOD).div_ceil(60),
-                    from_on,
-                }
+            let state = UiState::Searching {
+                tested: 0,
+                total,
+                minutes_left: (total * SECS_PER_METHOD).div_ceil(60),
+                from_on,
             };
             let job = (engine, c.strategies.clone(), c.cfg.test_sites.clone(), c.cancel.clone());
             (state, job)
@@ -1080,46 +1297,45 @@ impl App {
             c.save_state();
             let Some(s) = c.search.as_ref() else { return };
             let per = s.started.elapsed().as_secs() as u32 / tested.max(1);
-            if s.first {
-                UiState::SetupRank { tested, total }
-            } else {
-                UiState::Searching {
-                    tested,
-                    total,
-                    minutes_left: (per * (total - tested)).div_ceil(60),
-                    from_on: s.from_on,
-                }
+            UiState::Searching {
+                tested,
+                total,
+                minutes_left: (per * (total - tested)).div_ceil(60),
+                from_on: s.from_on,
             }
         };
         self.show(Some(state));
     }
 
-    /// Back to the state it was in (Off stays Off); the first-start ranking ends Connected.
+    /// Back to the state it was in: Off stays Off, On comes back on with the best method (or the one it had).
     fn rank_end(self: &Rc<Self>, end: End, engine: Winws, today: String) {
-        let (s, ranked) = {
+        let s = {
             let mut c = self.ctl();
             c.engine = Some(engine);
             let s = c.search.take().expect("a search");
-            // NoBypassNeeded is a finished check too: else the driver notice returns at every launch.
-            if matches!(end, End::Done | End::Cancelled | End::NoBypassNeeded) {
+            // Only a finished ranking counts as one (QS6): a cancelled one keeps its results but not the date.
+            if matches!(end, End::Done | End::NoBypassNeeded) {
                 c.state.last_rank = Some(today);
+            }
+            if matches!(end, End::Done | End::Cancelled | End::NoBypassNeeded) {
                 c.refresh_ranking();
             }
+            // A full ranking finished: the reminder is answered, and Connect starts its best (QS5, QS6).
+            if end == End::Done {
+                c.find_due = c.cfg.remind_days == Some(0);
+                c.state.method = None;
+            }
             c.save_state();
-            let ranked = c.ranked();
-            (s, ranked)
+            s
         };
         match end {
             End::NoBypassNeeded => self.show(Some(UiState::NoBypassNeeded)),
             End::Foreign(list) => {
                 self.enter_conflict(list);
             }
-            _ if !(s.from_on || s.first) => self.show(Some(UiState::Off)),
-            End::Done if ranked => self.connect(None),
-            _ if ranked => self.connect(s.prev),
-            // The first-start ranking never ran (no internet, no test sites): Continue tries again.
-            _ if s.first => self.show(Some(UiState::SetupDriver)),
-            _ => self.show(Some(UiState::Off)),
+            _ if !s.from_on => self.show(Some(UiState::Off)),
+            End::Done => self.connect(None),
+            _ => self.connect(s.prev),
         }
         let check = std::mem::take(&mut self.ctl().queue.check);
         if !check.is_empty() {
