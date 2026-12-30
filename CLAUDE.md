@@ -13,7 +13,9 @@ D1 in the spec, measured against thinkvision-control's roughly 30 MB.
    [raasta-ui.html](docs/superpowers/specs/ui/raasta-ui.html); open it in a browser.
 3. [Plan](docs/superpowers/plans/2026-12-13-raasta-tray.md): tasks, waves, pinned
    contracts, tests and verification. Keep each todo's `status` current.
-4. Brand: [BRAND.md](docs/superpowers/specs/brand/BRAND.md). For how the UI was
+4. [Auto-update](docs/superpowers/specs/2026-12-30-auto-update.md) (U1–U12), and
+   [crates/updater/README.md](crates/updater/README.md) for its technical contract.
+5. Brand: [BRAND.md](docs/superpowers/specs/brand/BRAND.md). For how the UI was
    decided, see [ui/history/](docs/superpowers/specs/ui/history/); it's background, not
    instructions.
 
@@ -27,6 +29,8 @@ D1 in the spec, measured against thinkvision-control's roughly 30 MB.
   - One version, `[workspace.package] version` in `Cargo.toml`. A tag `vX.Y.Z` must
     match it.
   - Each release gets `docs/releases/<version>.md` and a `CHANGELOG.md` line.
+  - A release is tried, signed and published with `scripts/release.ps1`, by the owner. Never
+    put a key or password in the repo or a workflow.
 - **Release order (D10):**
   - Build the app first.
   - 0.0.1 is the test release.

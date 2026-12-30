@@ -2,7 +2,7 @@
 //! memory), the app scale (A20), and the one seam to the controller: [`App::on_action`]. On the `--ui-state` path
 //! actions move the sample model instead, so every screen can be reached.
 
-use std::cell::{Cell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -12,7 +12,7 @@ use slint::winit_030::WinitWindowAccessor;
 use slint::{ComponentHandle, LogicalSize, PhysicalPosition};
 
 use crate::view::{self, Model, UiState};
-use crate::{platform, Dialog, Look, MainWindow, PrefsData, PrefsWindow, Tray};
+use crate::{platform, updates, Dialog, Look, MainWindow, PrefsData, PrefsWindow, Tray};
 
 /// Everything the user can ask for. The controller implements these; the shell only routes them.
 #[derive(Clone, Debug, PartialEq)]
@@ -89,6 +89,8 @@ pub struct App {
     main_fit: Cell<(i32, i32)>,
     /// The controller; `None` on the `--ui-state` sample path.
     pub ctl: RefCell<Option<crate::controller::Ctl>>,
+    /// Set once the event loop runs; never on the `--ui-state` path.
+    pub updater: OnceCell<updater::Updater>,
 }
 
 impl App {
@@ -103,6 +105,7 @@ impl App {
             failing_before: RefCell::new(Vec::new()),
             main_fit: Cell::new((0, 0)),
             ctl: RefCell::new(None),
+            updater: OnceCell::new(),
         });
         app.apply_scale_factor();
         app
@@ -126,6 +129,7 @@ impl App {
             tray.set_tip(tip.into());
             tray.set_action(action.into());
             tray.set_reason(reason.into());
+            tray.set_update(updates::ready(&m.update).into());
         }
     }
 
@@ -145,6 +149,7 @@ impl App {
                 a.on_action(action);
             })
         });
+        tray.on_update_restart(|| with(|a| a.restart_to_update()));
         tray.on_quit(|| with(|a| a.on_action(Action::Quit)));
         *self.tray.borrow_mut() = Some(tray);
         self.render();
@@ -302,6 +307,25 @@ impl App {
             });
         }
         platform::efficiency::set_window_visible(true);
+    }
+
+    /// After Restart now: Preferences at General, where the result is (U3).
+    pub fn show_update(self: &Rc<Self>) {
+        self.show_prefs(false, false);
+        if let Some(ui) = self.prefs.borrow().as_ref() {
+            ui.global::<PrefsData>().set_show_version(true);
+        }
+    }
+
+    fn update(&self, f: impl FnOnce(&updater::Updater)) {
+        if let Some(updater) = self.updater.get() {
+            f(updater);
+        }
+    }
+
+    fn restart_to_update(&self) {
+        self.note_restart();
+        self.update(|u| u.restart());
     }
 
     fn with_main(&self, f: impl FnOnce(&MainWindow)) {
@@ -655,6 +679,11 @@ fn wire_prefs(ui: &PrefsWindow) {
     d.on_pick_scale(|i| with(|a| a.pick_scale(i as usize)));
     d.on_apply_scale(|| with(|a| a.apply_scale()));
     d.on_open_config_folder(move || act(Action::OpenConfigFolder));
+    d.on_set_automatic(|on| with(|a| a.update(|u| u.set_automatic(on))));
+    d.on_update_check(|| with(|a| a.update(|u| u.check())));
+    d.on_update_restart(|| with(|a| a.restart_to_update()));
+    d.on_update_page(|| with(|a| updates::open_page(&a.model.borrow().update)));
+    d.on_update_dismiss(|| with(|a| a.update(|u| u.dismiss())));
 }
 
 /// Moves the main window, wherever it is now, so its bottom edge stays put (not above the work area's top) at the new

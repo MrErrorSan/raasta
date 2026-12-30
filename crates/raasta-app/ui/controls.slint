@@ -140,10 +140,11 @@ export component Btn inherits Rectangle {
     in property <bool> primary;
     in property <bool> enabled: true;
     in property <bool> small;
+    in property <string> label: root.text;  // for screen readers, where the text alone says too little
     callback clicked;
     forward-focus: fs;
     height: root.small ? 28px : 32px;
-    min-width: label.preferred-width + (root.small ? 20px : 24px);
+    min-width: caption.preferred-width + (root.small ? 20px : 24px);
     preferred-width: self.min-width;
     horizontal-stretch: 0;
     border-radius: 4px;
@@ -153,10 +154,10 @@ export component Btn inherits Rectangle {
         : root.primary ? (ta.pressed ? Theme.accent.transparentize(0.2) : ta.has-hover ? Theme.accent.brighter(6%) : Theme.accent)
         : ta.has-hover || ta.pressed ? Theme.card-bg-secondary : Theme.card-bg;
     accessible-role: button;
-    accessible-label: root.text;
+    accessible-label: root.label;
     accessible-enabled: root.enabled;
     accessible-action-default => { if root.enabled { root.clicked(); } }
-    label := Text {
+    caption := Text {
         width: parent.width;
         height: parent.height;
         text: root.text;
@@ -277,6 +278,7 @@ export component IconButton inherits Rectangle {
     in property <string> icon;
     in property <string> label;
     in property <length> icon-size: 16px;
+    in property <brush> ink: ta.has-hover ? Theme.text : Theme.text-secondary;
     in property <bool> enabled: true;
     callback clicked;
     forward-focus: fs;
@@ -291,7 +293,7 @@ export component IconButton inherits Rectangle {
     Icon {
         commands: root.icon;
         size: root.icon-size;
-        stroke: !root.enabled ? Theme.text-disabled : ta.has-hover ? Theme.text : Theme.text-secondary;
+        stroke: !root.enabled ? Theme.text-disabled : root.ink;
     }
     ta := TouchArea {
         enabled: root.enabled;

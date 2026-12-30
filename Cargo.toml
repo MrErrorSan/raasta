@@ -4,7 +4,7 @@ members = ["crates/*"]
 
 # The one version (A21): exe properties, installer name, About, and the release tag must match it.
 [workspace.package]
-version = "0.0.1"
+version = "0.0.2"
 edition = "2021"
 license = "GPL-3.0-or-later"
 publish = false
@@ -25,6 +25,7 @@ toml = "0.9"
 raasta-core = { path = "crates/raasta-core" }
 raasta-scan = { path = "crates/raasta-scan" }
 raasta-engine = { path = "crates/raasta-engine" }
+updater = { path = "crates/updater" }
 
 # Size first (D1: exe ≤ 12 MB), thinkvision-control's profile.
 [profile.release]
@@ -33,3 +34,11 @@ lto = true
 codegen-units = 1
 strip = true
 panic = "abort"
+
+# Signing in the updater's tests takes half a minute without this.
+[profile.dev.package.minisign]
+opt-level = 3
+[profile.dev.package.sha2]
+opt-level = 3
+[profile.dev.package.minisign-verify]
+opt-level = 3

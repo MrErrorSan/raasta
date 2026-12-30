@@ -1,7 +1,7 @@
 # Builds the Windows setup (A21, A23).
 # - Run by hand (Actions → Release → Run workflow): builds it and keeps it as a workflow artifact, a dry run.
-# - Push a tag vX.Y.Z matching the version in Cargo.toml: also creates a draft pre-release with the setup and
-#   SHA256SUMS.txt, with docs/releases/<version>.md as its text. Review it, then publish it.
+# - Push a tag vX.Y.Z matching the version in Cargo.toml: also creates a draft release with the setup and
+#   SHA256SUMS.txt, with docs/releases/<version>.md as its text. Try, sign and publish it with scripts/release.ps1.
 name: Release
 
 on:
@@ -63,5 +63,5 @@ jobs:
         run: |
           notes=(--notes "Built by GitHub Actions from $GITHUB_SHA.")
           [ -f "docs/releases/$VERSION.md" ] && notes=(--notes-file "docs/releases/$VERSION.md")
-          gh release create "$GITHUB_REF_NAME" dist/Raasta-Setup-*.exe dist/SHA256SUMS.txt --draft --prerelease --verify-tag \
-            --title "Raasta $VERSION (test release)" "${notes[@]}"
+          gh release create "$GITHUB_REF_NAME" dist/Raasta-Setup-*.exe dist/SHA256SUMS.txt --draft --verify-tag \
+            --title "Raasta $VERSION" "${notes[@]}"

@@ -15,6 +15,7 @@ raasta-core = { workspace = true }
 raasta-engine = { workspace = true }
 raasta-scan = { workspace = true }
 slint = { workspace = true }
+updater = { workspace = true }
 
 [build-dependencies]
 slint-build = { workspace = true }

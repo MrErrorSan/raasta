@@ -2,19 +2,22 @@
 //! Raasta: a tray app that runs zapret2 with the method that ranked best on your own sites.
 //!
 //! Flags: `--tray` starts without the window (Start with Windows); `--ui-state <name>` starts in any UI-SPEC state
-//! with sample data (`view::UiState::NAMES`; for the UI audit, in every build); `--prefs` also opens Preferences;
+//! with sample data (`view::UiState::NAMES`, `updates::SAMPLES`; for the UI audit, in every build); `--prefs` also
+//! opens Preferences;
 //! `--dark` / `--light` force a theme; `--screen-at X,Y` opens on the screen holding that point (physical pixels;
-//! for testing on a second screen).
+//! for testing on a second screen). The setup of an update adds `--updated` or `--update-failed`.
 slint::include_modules!();
 
 mod app;
 mod controller;
 mod platform;
 mod tray;
+mod updates;
 mod view;
 
 use raasta_core::config::{self, Config};
 use slint::winit_030::winit::window::{Theme, WindowAttributes};
+use std::time::Duration;
 
 fn main() -> Result<(), slint::PlatformError> {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -33,8 +36,10 @@ fn main() -> Result<(), slint::PlatformError> {
     let state = match ui_state {
         Some(name) => match view::UiState::from_name(name) {
             Some(s) => s,
+            None if updates::SAMPLES.contains(&name.as_str()) => view::UiState::Off,
             None => {
-                app::log(&format!("--ui-state: one of {}", view::UiState::NAMES.join(", ")));
+                let names = [&view::UiState::NAMES[..], &updates::SAMPLES[..]].concat();
+                app::log(&format!("--ui-state: one of {}", names.join(", ")));
                 std::process::exit(2);
             }
         },
@@ -61,20 +66,37 @@ fn main() -> Result<(), slint::PlatformError> {
             platform::instance::Start::Primary(l) => Some(l),
         }
     };
+    let started = if ui_state.is_none() {
+        // Admin-only for writing before anything is read from it; fails when not elevated (development).
+        let secured = raasta_engine::secure_data_dir(&config::data_dir())
+            .map_err(|e| app::log(&format!("Data folder not secured: {e}")))
+            .is_ok();
+        // Before the engine or a window: the setup replaces this copy and starts the new one.
+        match updater::start(updates::config(secured), !has("--tray")) {
+            Some(started) => Some(started),
+            None => return Ok(()),
+        }
+    } else {
+        None
+    };
     select_backend(scheme)?;
 
-    if ui_state.is_none() {
-        // Admin-only for writing before anything is read from it; fails when not elevated (development).
-        if let Err(e) = raasta_engine::secure_data_dir(&config::data_dir()) {
-            app::log(&format!("Data folder not secured: {e}"));
-        }
-    }
     let mut model = view::sample(state);
+    // Where the news is: after Restart now, and in its previews.
+    let mut show_update = false;
+    if let Some(update) = ui_state.and_then(|name| updates::sample(name)) {
+        model.update = update;
+        show_update = true;
+    }
     model.ui_scale = Config::load(&config::config_path()).ui_scale;
     let app = app::App::new(model, scheme);
     app::install(app.clone());
-    if ui_state.is_none() {
-        app.start_controller(has("--tray"));
+    let mut in_tray = has("--tray");
+    if let Some(started) = &started {
+        app.model.borrow_mut().update = started.view().clone();
+        // The setup always starts Raasta with --tray; the updater knows how the user had started it.
+        in_tray = !started.open_window;
+        show_update = app.start_controller(in_tray, has("--updated") || has("--update-failed"));
     }
     if let Some(listener) = listener {
         listener.listen(|| {
@@ -82,13 +104,32 @@ fn main() -> Result<(), slint::PlatformError> {
         });
     }
     app.start_tray();
-    if has("--tray") {
+    if in_tray {
         platform::efficiency::set_window_visible(false);
     } else {
         app.show_main();
     }
     if has("--prefs") {
         app.show_prefs(false, false);
+    }
+    if show_update {
+        app.show_update();
+    }
+    if let Some(started) = started {
+        // From the running event loop: only then does this version count as started.
+        slint::Timer::single_shot(Duration::ZERO, move || {
+            let updater = started.run(|view| {
+                let _ = slint::invoke_from_event_loop(move || {
+                    app::with(|a| {
+                        a.model.borrow_mut().update = view;
+                        a.render();
+                    })
+                });
+            });
+            app::with(|a| {
+                let _ = a.updater.set(updater);
+            });
+        });
     }
     drop(app);
 

@@ -179,7 +179,8 @@ buttons share the footer's width.
 
 ### Tray
 
-- **Menu:** Connect or Disconnect (greyed with a reason in brackets when unavailable, as
+- **Menu:** while an update is ready, first **Restart to update to 0.0.3** (added
+  2026-12-30; it does what Restart now does); then Connect or Disconnect (greyed with a reason in brackets when unavailable, as
   in the state table), **Open Raasta**, **Quit**.
 - **Icon:** the logo plus a state badge (state table). The "–" badge uses the app's
   accent, so it's crimson unless Use the Windows accent colour is on.
@@ -318,9 +319,48 @@ The cards are in this order: **Method, Sites, General**.
   - Apply reopens Raasta's windows at the new scale; the engine keeps running. Plan Q5
     decides whether it can be instant.
 - **Open config folder** (chevron).
-- **About Raasta:** "Version <the Cargo version> · GPL-3.0" (for example "Version 0.0.1 ·
-  GPL-3.0"). It expands to the credits (zapret2,
-  WinDivert, zapret2-gui data, kinlay0, Sluis, thinkvision-control).
+- **Update automatically:** a switch, on (added 2026-12-30, auto-update). Off, Raasta never
+  checks for updates by itself, and forgets one that was waiting.
+- **Raasta `<the Cargo version>`** (for example "Raasta 0.0.2"), with the result of the last
+  check under it and **Check now** (accessible name "Check for updates now") on the right.
+  While there is news, the update button sits just before Check now. See Updates below.
+- **About Raasta:** "GPL-3.0". It expands to the credits (zapret2,
+  WinDivert, zapret2-gui data, kinlay0, Sluis, thinkvision-control). (Changed 2026-12-30:
+  the version moved to its own row.)
+
+### Updates
+
+Added 2026-12-30 ([auto-update](../2026-12-30-auto-update.md)). Updates show only here and in
+the tray menu: never on the main window, and never as a Windows notification.
+
+**The update button** is a 32 px icon button with a thin border. Its accessible name is the
+panel's title. A click opens the panel, a small popup like the pickers' lists: 340 px wide,
+no shadow, opening upward when there's more room above. A click outside or Esc closes it. The
+× (accessible name "Dismiss") also hides the button for that version. Nothing here restarts
+Raasta but **Restart now** and the tray line.
+
+| News | Icon | Title | Text | Buttons |
+|---|---|---|---|---|
+| Downloaded | download arrow, accent | Raasta 0.0.3 is ready | It will be installed the next time Raasta starts. | **Restart now** (accent), **What's new** |
+| Updated | check mark, success | Raasta was updated to 0.0.3 | none | **What's new** |
+| Didn't work | exclamation mark, error | Raasta 0.0.3 didn't install | You still have Raasta 0.0.2. | **Try again** (accent; "Checking…" and disabled while it checks), **Download** |
+| Didn't work, and Try again got no answer | the same | the same | Couldn't check for updates on GitHub. | the same |
+
+What's new and Download open that version's release page in the browser.
+
+**The line under the version:**
+
+| When | Line |
+|---|---|
+| Nothing to say, or just updated | none |
+| Checking | Checking for updates… |
+| Checked, nothing newer | You have the latest version. |
+| Check now got no answer | Couldn't check for updates on GitHub. |
+| Downloaded | 0.0.3 is ready to install. |
+| Didn't work | The update to 0.0.3 didn't install. |
+| A copy the setup didn't install, or one that can't update safely | This copy doesn't update itself. (Update automatically, Check now and the update button are hidden.) |
+
+After Restart now, Preferences opens scrolled to this row.
 
 ## Not in the app (decided; don't add)
 
@@ -350,6 +390,8 @@ Find the best method on the main window (the Best method icon button).
 - The mock always shows Choose ▾ ranked; the unranked order before the first full ranking
   is UI-SPEC's.
 - The mock never shows the "Doesn't open" line for a mix of reasons.
+- The mock has no updates: its About row still shows the version, and it has no Update
+  automatically row, version row, update panel or tray line (2026-12-30).
 
 ## Mock-only data (not product facts)
 

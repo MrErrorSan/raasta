@@ -39,7 +39,7 @@ Raasta keeps its strategies and fixes those three.
 | D5 | Licence | GPL-3.0-or-later (Sluis port). Copied strategy data and fake-payload blobs from zapret2-gui, Flowseal and kinlay0 are MIT, kept with attribution in `ATTRIBUTION.md` | — |
 | D6 | Engine lifetime | Engines are children on a Job Object with kill-on-close, so ending Raasta in any way (Quit, crash, Task Manager) ends the engine and traffic goes direct | A detached service (zapret2-gui's behaviour, the cause of the Task Manager bug) |
 | D7 | Branches | **`main` holds released code only; all development happens on `dev`** (owner, 2026-12-13). A release is a pull request from `dev` into `main`, then a tag `vX.Y.Z` on `main` | Trunk-only `main` |
-| D8 | Distribution | thinkvision-control's path: an Inno Setup installer built by GitHub Actions on the tag, attached to the GitHub release with `SHA256SUMS.txt`, then winget as `MrErrorSan.Raasta` (like `MrErrorSan.ThinkVisionControl`, winget-pkgs PR #447030). Unlike tvc, later winget updates are automated (tvc's 0.0.8 manifest was never submitted) | Microsoft Store; Scoop only |
+| D8 | Distribution | thinkvision-control's path: an Inno Setup installer built by GitHub Actions on the tag, attached to the GitHub release with `SHA256SUMS.txt`, then winget as `MrErrorSan.Raasta` (like `MrErrorSan.ThinkVisionControl`, winget-pkgs PR #447030). Unlike tvc, later winget updates are automated (tvc's 0.0.8 manifest was never submitted). From 0.0.2, an installed Raasta also updates itself from the signed GitHub release (added 2026-12-30, [auto-update](2026-12-30-auto-update.md)) | Microsoft Store; Scoop only |
 | D9 | Engine files vs winget | **Bundle** (owner, 2026-12-14). One installer for everyone, GitHub and winget alike: it carries the pinned engine files (A2) and puts them in `%ProgramData%\Raasta\engine\`, so setup works offline and the winget package downloads nothing (winget policy 1.2.1 bars downloading code that changes behaviour). The app's download stays only as the repair path, when files are missing or damaged. Cost: the installer grows from about 4.0 to 5.4 MB | Two installers (a small one that downloads at first run, plus an offline one): two builds, two checksums and twice the testing to save 1.3 MB; and the small one is the kind winget's policy bars. Download-only, disclosed: same policy risk |
 | D10 | Release order | **Development first, submission second** (owner, 2026-12-13). `0.0.1` is the test release: it proves the app and the release pipeline, with no winget work required. `0.0.2` makes the winget fixes (A24, D9), and only when they're all in is `0.0.2` submitted to winget. winget checks never block development work before then | Making winget rules a gate from the first commit |
 | D11 | First start and ranking | **Quick start; the full ranking only on request** (owner, 2026-12-14). After the driver notice, Raasta tries methods in catalogue order, PTCL group first, and keeps the first that opens every test site: seconds, not minutes. That method stays until a health check fails, then fallback walks on (A5). The full ranking runs only when the user presses **Find the best method**: the Best method icon button on the main window, or the button in Preferences. The icon button carries an accent **reminder dot** when a search is due (Preferences › General › "Remind me to find the best method", after 15 days by default). Reason: ranking all 33 methods on first start took 5–8 minutes before the user could do anything, and was the first thing a new user saw. Details: [2026-12-14-quick-start.md](2026-12-14-quick-start.md) | Ranking on first start (5–8 minutes, longer on a slow line); a ranking in the background after the quick start (owner: no) |
@@ -68,7 +68,8 @@ you visit. It defeats blocks based on the site name (DPI). IP blocks are out of 
 - ByeDPI, proxy mode, tunnels or VPNs; Telegram bridge, DNS switcher, speed test,
   per-app routing (zapret2-gui extras).
 - Learning blocked sites automatically (zapret2-gui's auto hostlist). Planned for v1.1.
-- Linux and macOS builds; translations; auto-update.
+- Linux and macOS builds; translations. (Auto-update left this list on 2026-12-30: see
+  [2026-12-30-auto-update.md](2026-12-30-auto-update.md).)
 
 ## Anti-goals
 
@@ -308,12 +309,16 @@ you visit. It defeats blocks based on the site name (DPI). IP blocks are out of 
   Quit also unloads the WinDivert driver when it is Raasta's copy, and the installer and
   uninstaller do the same before they touch any file (added 2026-12-14: the driver stays
   loaded after its last user exits and locks `WinDivert64.sys`, which made an upgrade roll
-  back in the 0.0.1 install test). Another app's WinDivert is left alone.
+  back in the 0.0.1 install test). Another app's WinDivert is left alone. An update does
+  the same before it replaces files, and before it goes back to the old version (added
+  2026-12-30).
 - **A10 Tray and window.** The tray icon shows Off, Connected or Trouble. Its menu has
   Connect/Disconnect, Open and Quit. Closing the window keeps the app in the
   tray **and frees the window's memory** (no hidden window kept alive). A second launch
   focuses the first copy. "Start with Windows" (off by default) starts in the tray,
-  connected if it was connected before.
+  connected if it was connected before. While an update is ready, the menu starts with
+  "Restart to update to `<version>`", which connects again afterwards if Raasta was on
+  (added 2026-12-30).
 - **A11 RAM.** Release build, measured with `scripts/measure-ram.ps1` (the method used
   on zapret2-gui): within D1 in the tray (connected and idle) and with the window open.
   The engine is listed separately.
@@ -338,7 +343,7 @@ you visit. It defeats blocks based on the site name (DPI). IP blocks are out of 
 - **A21 Versioning.** One version, `[workspace.package] version` in `Cargo.toml`,
   starting at `0.0.1`:
   - It shows in the exe's file properties, the installer name
-    (`Raasta-Setup-<version>.exe`), Add/Remove Programs, About Raasta and the winget
+    (`Raasta-Setup-<version>.exe`), Add/Remove Programs, Preferences › General and the winget
     `PackageVersion`.
   - The release workflow fails when the tag `vX.Y.Z` doesn't match it.
   - Every release has notes in `docs/releases/<version>.md` and a line in
@@ -354,9 +359,11 @@ you visit. It defeats blocks based on the site name (DPI). IP blocks are out of 
   - builds the setup with `scripts/make-windows-setup.ps1`, copied from tvc;
   - writes `THIRD-PARTY-NOTICES.txt` with cargo-about;
   - writes `SHA256SUMS.txt`;
-  - makes a **draft** pre-release from the notes file.
+  - makes a **draft** release from the notes file (a normal one since 2026-12-30: installed
+    copies are never offered a pre-release).
 
-  The owner reviews the draft and publishes it. Running the workflow by hand is a dry
+  The owner tries that setup, signs it and publishes it with `scripts/release.ps1` (changed
+  2026-12-30, auto-update). Running the workflow by hand is a dry
   run: it builds and keeps the files as artifacts.
 - **A24 winget (target: 0.0.2; not a gate before it).** Per D10, the installer and
   package meet winget's rules by `0.0.2`:
@@ -432,7 +439,12 @@ that.** The design history is in [ui/history/](ui/history/). The UI says "method
   system_accent. (Added 2026-12-14: `remind_days` is a number or `"never"`, default 15;
   `system_accent` defaults to false; `pinned = "none"` is the None pin.)
 - `%ProgramData%\Raasta\state.toml`: ranking results (A8), plus `quick_start`,
-  `last_used` and `method`, the method last landed on (added 2026-12-14, D11).
+  `last_used` and `method`, the method last landed on (added 2026-12-14, D11), and
+  `restarted` for the one start after Restart now (added 2026-12-30).
+- `%ProgramData%\Raasta\updates.json` and `update\`: the updater's settings and state, and
+  the setup it downloaded (added 2026-12-30). While an update is being installed,
+  `previous\` holds the old engine, `config.toml` and `state.toml`, and
+  `%ProgramFiles%\Raasta\previous.exe` the old program.
 - `%ProgramData%\Raasta\engine\`: verified engine files (from the installer, or downloaded), plus the lists
   folder (`list-general-user.txt` is written by the app).
 
@@ -580,3 +592,10 @@ program running as the user can rewrite.
     screens, BRAND.md).
   - Cost: the chain, runner, rank, config and state contracts change, and UI-SPEC is
     rewritten to match the mock. RAM is unchanged: nothing new runs.
+- 2026-12-30: auto-update (owner), from [2026-12-30-auto-update.md](2026-12-30-auto-update.md).
+  Raasta checks GitHub once a week, downloads an update quietly and installs it at its next
+  start, or at once with Restart now. If the new version doesn't run, the old one comes back.
+  - It leaves the non-goals. D8, A9, A10, A21, A23 and the files on disk change.
+  - Releases are signed on the owner's PC, and the draft is a normal release.
+  - Cost: Raasta goes online by itself once a week (a switch turns it off), and 0.0.1 must be
+    updated by hand once.

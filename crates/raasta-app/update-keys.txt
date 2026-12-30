@@ -1,0 +1,2 @@
+# The public keys that may sign an update, one per line: the daily key, then the backup key.
+# Installed copies trust only the keys they were built with. While there are none, Raasta doesn't update itself.

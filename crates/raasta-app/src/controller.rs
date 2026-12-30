@@ -270,7 +270,8 @@ impl App {
     }
 
     /// The real path (not `--ui-state`): load everything and show where Raasta stands.
-    pub fn start_controller(self: &Rc<Self>, tray: bool) {
+    /// `updated`: the setup of an update started Raasta. Returns whether that was because of Restart now.
+    pub fn start_controller(self: &Rc<Self>, tray: bool, updated: bool) -> bool {
         let dir = config::engine_dir();
         let state = State::load(&config::state_path());
         let installed = dir.join("bin").join("winws2.exe").exists();
@@ -311,6 +312,11 @@ impl App {
             applying: false,
             foreign: String::new(),
         };
+        let restarted = c.state.restarted.take();
+        if restarted.is_some() {
+            c.save_state();
+        }
+        let restarted = restarted.filter(|_| updated);
         c.sync_chain();
         c.used_before = c.state.last_used.clone();
         c.refresh_due();
@@ -318,11 +324,23 @@ impl App {
             c.load_catalogue();
             c.mark_used();
         }
-        let reconnect = tray && c.cfg.was_connected && ui == UiState::Off;
+        let reconnect = (tray || restarted == Some(true)) && c.cfg.was_connected && ui == UiState::Off;
         *self.ctl.borrow_mut() = Some(c);
         self.show(Some(ui));
         if reconnect {
             self.connect(None);
+        }
+        restarted.is_some()
+    }
+
+    /// Before Restart now: the next start connects again if Raasta is on. The setup keeps `state.toml` with this in
+    /// it, so it also holds after going back to the old version.
+    pub fn note_restart(&self) {
+        let state = self.model.borrow().state.clone();
+        let on = state.live() || matches!(state, UiState::Searching { from_on: true, .. });
+        if let Some(c) = self.ctl.borrow_mut().as_mut() {
+            c.state.restarted = Some(on);
+            c.save_state();
         }
     }
 

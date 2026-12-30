@@ -8,7 +8,9 @@ use raasta_core::Verdict;
 use slint::{ModelRc, SharedString, VecModel};
 
 use crate::tray::Badge;
-use crate::{Choice, Dialog, Front, Kind, Look, MethodRow, Panel, PrefsData, PrefsWindow, SiteRow, Tile, Using};
+use crate::{
+    updates, Choice, Dialog, Front, Kind, Look, MethodRow, Panel, PrefsData, PrefsWindow, SiteRow, Tile, Using,
+};
 
 /// One row of UI-SPEC's state table, plus the first-start steps.
 #[derive(Clone, Debug, PartialEq)]
@@ -220,6 +222,8 @@ pub struct Model {
     pub scale_pending: Option<f32>,
     /// Whether each of `UI_SCALES` fits this screen's work area.
     pub scale_fits: [bool; 5],
+    /// What the updater last reported.
+    pub update: updater::View,
 }
 
 /// "A", "A and B", "A, B and C".
@@ -819,7 +823,15 @@ pub fn render_prefs(ui: &PrefsWindow, m: &Model) {
     d.set_scales(model(scales(m)));
     d.set_scale_index(m.scale_index() as i32);
     d.set_scale_pending(m.scale_pending.is_some());
-    d.set_version_line(format!("Version {} · GPL-3.0", env!("CARGO_PKG_VERSION")).into());
+    let news = updates::news(&m.update);
+    d.set_version(env!("CARGO_PKG_VERSION").into());
+    d.set_update_kind(news.kind);
+    d.set_update_title(news.title.into());
+    d.set_update_message(news.message.into());
+    d.set_check_result(news.row.into());
+    d.set_updatable(m.update.installed);
+    d.set_automatic(m.update.automatic);
+    d.set_checking(m.update.check == updater::Check::Checking);
 }
 
 /// The mock's sample data: the eight default test sites, 33 methods.
@@ -925,6 +937,7 @@ pub fn sample(state: UiState) -> Model {
         ui_scale: 1.0,
         scale_pending: None,
         scale_fits: [true; 5],
+        update: updates::sample("").expect("a sample"),
     }
 }
 

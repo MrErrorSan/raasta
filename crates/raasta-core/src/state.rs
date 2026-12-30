@@ -26,6 +26,9 @@ pub struct State {
     pub quick_start: bool,
     /// ISO date of the last launch or Connect, for the reminder (QS6).
     pub last_used: Option<String>,
+    /// Restart now was pressed to update, and whether Raasta was on then. Only the start after that uses it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub restarted: Option<bool>,
 }
 
 impl State {

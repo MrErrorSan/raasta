@@ -35,7 +35,15 @@ export global PrefsData {
     in property <[Choice]> scales;
     in property <int> scale-index;
     in property <bool> scale-pending;       // a new size was picked: Apply shows
-    in property <string> version-line;
+    in property <string> version;
+    in property <bool> updatable;           // the setup installed this copy
+    in property <bool> automatic;
+    in property <bool> checking;
+    in property <string> check-result;      // under the version; "" hides it
+    in property <int> update-kind;          // 0 none, 1 ready, 2 updated, 3 failed
+    in property <string> update-title;
+    in property <string> update-message;
+    in-out property <bool> show-version;    // Rust sets it; the window scrolls to the version row and resets it
     in-out property <bool> about-open;
     in-out property <Dialog> dialog;
     in-out property <length> window-height;
@@ -61,6 +69,11 @@ export global PrefsData {
     callback pick-scale(int);
     callback apply-scale();
     callback open-config-folder();
+    callback set-automatic(bool);
+    callback update-check();
+    callback update-restart();
+    callback update-page();
+    callback update-dismiss();
     callback dialog-result(string, bool);
 }
 
@@ -74,7 +87,7 @@ global Hint {
     in-out property <length> h;
 }
 
-// show-tests: MethodCard bumps `n` with the test sites' window y; PrefsWindow scrolls to it.
+// show-tests and show-version: the card bumps `n` with that row's window y; PrefsWindow scrolls to it.
 global Reveal {
     in-out property <int> n;
     in-out property <length> y;
@@ -922,8 +935,114 @@ component Row inherits Rectangle {
     }
 }
 
+// News about an update: a button, and the panel it opens.
+component UpdateNews inherits IconButton {
+    property <string> picture: PrefsData.update-kind == 1 ? Icons.download : PrefsData.update-kind == 2 ? Icons.check : Icons.error;
+    property <brush> tint: PrefsData.update-kind == 1 ? Theme.accent : PrefsData.update-kind == 2 ? Theme.success-fg : Theme.error-fg;
+    in property <length> room-below;
+    in property <length> room-right;        // to the end of the row: the panel ends there
+    icon: root.picture;
+    ink: root.tint;
+    label: PrefsData.update-title;
+    border-width: 1px;
+    border-color: Theme.control-stroke;
+    clicked => { popup.show(); }
+    popup := PopupWindow {
+        property <length> panel-height: body.preferred-height;
+        width: 340px;
+        height: self.panel-height;
+        x: root.width + root.room-right - self.width;
+        y: root.room-below < self.panel-height + 8px ? -self.panel-height - 4px : root.height + 4px;
+        close-policy: close-on-click-outside;
+        Rectangle {
+            background: Theme.menu-bg;
+            border-radius: 8px;
+            border-width: 1px;
+            border-color: Theme.frame-stroke;
+            FocusScope {
+                accessible-role: groupbox;
+                accessible-label: PrefsData.update-title;
+                init => { self.focus(); }
+                key-pressed(e) => {
+                    if e.text == Key.Escape { popup.close(); return accept; }
+                    reject
+                }
+                body := VerticalLayout {
+                    padding: 8px;
+                    padding-left: 16px;
+                    padding-bottom: 16px;
+                    HorizontalLayout {
+                        spacing: 10px;
+                        VerticalLayout {
+                            alignment: center;
+                            Icon { commands: root.picture; stroke: root.tint; }
+                        }
+                        Text {
+                            horizontal-stretch: 1;
+                            text: PrefsData.update-title;
+                            font-size: 14px;
+                            font-weight: 600;
+                            color: Theme.text;
+                            vertical-alignment: center;
+                            wrap: word-wrap;
+                        }
+                        IconButton {
+                            icon: Icons.x;
+                            label: "Dismiss";
+                            clicked => { popup.close(); PrefsData.update-dismiss(); }
+                        }
+                    }
+                    if PrefsData.update-message != "": HorizontalLayout {
+                        padding-left: 30px;
+                        // A fixed width, so the wrapped height counts in the panel's height.
+                        Text {
+                            width: 278px;
+                            text: PrefsData.update-message;
+                            font-size: Theme.t13;
+                            color: Theme.text-secondary;
+                            wrap: word-wrap;
+                        }
+                    }
+                    HorizontalLayout {
+                        alignment: start;
+                        padding-left: 30px;
+                        padding-top: 14px;
+                        spacing: 8px;
+                        if PrefsData.update-kind == 1: Btn {
+                            text: "Restart now";
+                            primary: true;
+                            clicked => { popup.close(); PrefsData.update-restart(); }
+                        }
+                        if PrefsData.update-kind == 3: Btn {
+                            text: PrefsData.checking ? "Checking…" : "Try again";
+                            primary: true;
+                            enabled: !PrefsData.checking;
+                            clicked => { PrefsData.update-check(); }
+                        }
+                        Btn {
+                            text: PrefsData.update-kind == 3 ? "Download" : "What's new";
+                            clicked => { popup.close(); PrefsData.update-page(); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 component GeneralCard inherits VerticalLayout {
     in property <bool> narrow;
+    // show-version: report where the version row is, then reset the request.
+    property <bool> want: PrefsData.show-version;
+    changed want => { root.reveal(); }
+    init => { root.reveal(); }
+    function reveal() {
+        if PrefsData.show-version {
+            Reveal.y = version-row.absolute-position.y;
+            Reveal.n += 1;
+            PrefsData.show-version = false;
+        }
+    }
     SectionHeader { text: "General"; }
     CardFrame {
         VerticalLayout {
@@ -1054,9 +1173,37 @@ component GeneralCard inherits VerticalLayout {
                 Icon { commands: Icons.chev-right; size: 16px; stroke: Theme.text-secondary; }
             }
             RowDivider { }
+            if PrefsData.updatable: Row {
+                icon: Icons.refresh;
+                title: "Update automatically";
+                Toggle {
+                    checked: PrefsData.automatic;
+                    label: "Update automatically";
+                    toggled(on) => { PrefsData.set-automatic(on); }
+                }
+            }
+            if PrefsData.updatable: RowDivider { }
+            version-row := Row {
+                // Two lines under the title fit: a wrapped line doesn't count in the row's own height.
+                min-height: root.narrow ? 76px : 56px;
+                icon: Icons.info;
+                title: "Raasta " + PrefsData.version;
+                description: PrefsData.check-result;
+                if PrefsData.update-kind != 0 && PrefsData.updatable: UpdateNews {
+                    room-below: PrefsData.window-height - self.absolute-position.y - self.height;
+                    room-right: version-row.absolute-position.x + version-row.width - 16px - self.absolute-position.x - self.width;
+                }
+                if PrefsData.updatable: Btn {
+                    text: "Check now";
+                    label: "Check for updates now";
+                    enabled: !PrefsData.checking;
+                    clicked => { PrefsData.update-check(); }
+                }
+            }
+            RowDivider { }
             Row {
                 title: "About Raasta";
-                description: PrefsData.version-line;
+                description: "GPL-3.0";
                 clickable: true;
                 clicked => { PrefsData.about-open = !PrefsData.about-open; }
                 accessible-role: button;
@@ -1121,7 +1268,7 @@ export component PrefsWindow inherits Window {
     changed scale => { Theme.scale = root.scale; }
     changed system-accent => { Theme.system-accent = root.system-accent; }
     changed height => { PrefsData.window-height = root.height; }
-    // show-tests: scroll so the Test sites block sits near the top, within the content's range.
+    // Scroll so that row sits near the top, within the content's range.
     changed reveal => {
         sv.content-y = min(0px, max(sv.visible-height - sv.content-height,
             sv.content-y - (Reveal.y - sv.absolute-position.y) + 12px));

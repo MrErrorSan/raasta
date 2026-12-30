@@ -14,7 +14,9 @@ export component Tray inherits SystemTrayIcon {
     in property <string> tip: "Raasta";
     in property <string> action: "Connect";     // "Connect" or "Disconnect"
     in property <string> reason;                // why the action is unavailable; "" = available
+    in property <string> update;                // the version that is ready to install; "" = none
     callback open();
+    callback update-restart();
     callback act();
     callback quit();
 
@@ -24,6 +26,7 @@ export component Tray inherits SystemTrayIcon {
     clicked => { root.open(); }
 
     Menu {
+        if root.update != "": MenuItem { title: "Restart to update to " + root.update; activated => { root.update-restart(); } }
         MenuItem {
             title: root.reason == "" ? root.action : root.action + " (" + root.reason + ")";
             enabled: root.reason == "";
