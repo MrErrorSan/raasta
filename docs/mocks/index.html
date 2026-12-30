@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Raasta mocks</title>
+<style>
+@font-face{font-family:Overpass;src:url(site/assets/fonts/overpass.woff2);font-weight:100 900}
+*{box-sizing:border-box}body{margin:0;padding:40px clamp(20px,4vw,64px) 80px;font:17px/1.55 Overpass,sans-serif;color:#2b0a11;background:#fff}
+header{display:flex;gap:16px;align-items:center;margin-bottom:12px}h1{font-size:34px;line-height:1.1;margin:0}h2{font-size:25px;line-height:1.2;margin:0 0 6px}p{max-width:68ch;margin:0 0 12px}a{color:#a11f38}
+main{display:grid;gap:64px;margin-top:48px}.pair{display:grid;grid-template-columns:minmax(0,1280fr) minmax(0,390fr);gap:20px;margin-top:20px;align-items:start}
+.f{position:relative;overflow:hidden;border:1px solid #d9c3c8}.d{aspect-ratio:1280/800}.m{aspect-ratio:390/800}
+iframe{border:0;transform-origin:0 0;position:absolute;left:0;top:0}.d iframe{width:1280px;height:800px}.m iframe{width:390px;height:800px}
+</style></head><body>
+<header><img src="site/assets/raasta-logo.svg" width="52" height="52" alt=""><h1>Raasta: website mocks</h1></header>
+<p>Newest first. Nothing here is live or final. The app’s window comes from the approved mock of 0.0.2; the public download is still 0.0.1. Each frame below is the real page: scroll inside it, or open it in a tab.</p>
+<p>Also here: <a href="site/BRIEF.md">the brief</a>, <a href="site/RULES.md">the rules</a> and <a href="README-draft.md">the README draft</a>.</p>
+<main>
+<section><h2>Round 2. B, refined</h2><p>The same road, with a simpler story in three steps: your provider reads the name and cuts the road; press Connect; the same address gets through. YouTube is the only site in it. The page is about a third shorter and rests on a light ground twice. Weak spot: the road is still seen from straight above, so it stays closer to a diagram than to a photograph.</p><p><a href="site/b2.html">Open round 2</a>. <a href="FLAWS.md">What was wrong with round 1</a>.</p><div class="pair"><div class="f d"><iframe src="site/b2.html" title="Round 2, desktop"></iframe></div><div class="f m"><iframe src="site/b2.html" title="Round 2, phone"></iframe></div></div></section>
+<p><strong>Round 1, for comparison.</strong> These still name the old example sites.</p>
+<section><h2>A. The page that won’t open <small>(safe choice)</small></h2><p>The error page you know, in a drawn Windows screen, with a Connect button that works. Below it, one picture shows what changes. No scroll story. Weak spot: the most literal, so the least memorable, and why it works is only explained after the demo.</p><p><a href="site/a.html">Open A</a></p><div class="pair"><div class="f d"><iframe src="site/a.html" title="A, desktop" loading="lazy"></iframe></div><div class="f m"><iframe src="site/a.html" title="A, phone" loading="lazy"></iframe></div></div></section>
+<section><h2>B. The road is the page</h2><p>One road, from the logo, runs from the first screen into the Download button. The address bar travels on it and is stopped, then let through in pieces. Weak spot: a model seen from straight above, so it reads as a diagram, with a lot of crimson.</p><p><a href="site/b.html">Open B</a></p><div class="pair"><div class="f d"><iframe src="site/b.html" title="B, desktop" loading="lazy"></iframe></div><div class="f m"><iframe src="site/b.html" title="B, phone" loading="lazy"></iframe></div></div></section>
+<section><h2>C. The name on the truck</h2><p>The connection is a painted truck, and the site’s name is on its board. The barrier reads the board. Weak spot: the app itself first shows in step 3, after the metaphor, and on a phone the waiting truck’s rear is still cut off.</p><p><a href="site/c.html">Open C</a></p><div class="pair"><div class="f d"><iframe src="site/c.html" title="C, desktop" loading="lazy"></iframe></div><div class="f m"><iframe src="site/c.html" title="C, phone" loading="lazy"></iframe></div></div></section>
+</main>
+<script>document.querySelectorAll('.f').forEach(f=>new ResizeObserver(([e])=>{const i=f.firstElementChild;i.style.transform='scale('+e.contentRect.width/i.offsetWidth+')'}).observe(f))</script></body></html>

@@ -15,7 +15,7 @@ afterwards. A page can avoid every item on a ban list and still say nothing, so 
 - **Audience:** people who aren't technical. "SNI" and "DPI" stay out of the story and sit in a small explanation for those who want it.
 - **What it isn't, said before the download:** not a VPN or proxy, doesn't hide your address or traffic, and doesn't open sites blocked by
   address. It needs administrator rights and a network driver, and antivirus software may complain.
-- **Tone:** factual, never political, with no promise about what is legal. DeviantArt is the only example of a blocked site.
+- **Tone:** factual, never political, with no promise about what is legal. YouTube stands in for any blocked site, and no other blocked site is named.
 - **Colours:** crimson `#c8324b` (`#f27a8c` on dark) is the logo, the road and the main action. Deep `#5e1020`, tint `#f8dde2`. Crimson is close
   to the error red, so words and shapes mark a problem, never red alone.
 - **The field's look to avoid:** navy or black with neon, globes, maps, shields, padlocks, masks, tunnels of light, "You are not protected", server

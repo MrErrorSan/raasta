@@ -1,0 +1,299 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Open sites your ISP blocks by name, without a VPN | Raasta</title>
+<meta name="description" content="DeviantArt won’t open on your internet? Raasta gets past blocks on a site’s name with one button, on your own connection, without a VPN. Free, for Windows 10 and 11.">
+<meta name="theme-color" content="#5e1020">
+<link rel="icon" href="assets/raasta-logo.svg" type="image/svg+xml">
+<script>document.documentElement.classList.add('js')</script>
+<style>
+@font-face{font-family:Overpass;src:url(assets/fonts/overpass.woff2) format("woff2");font-weight:100 900;font-display:swap}
+@font-face{font-family:Nastaliq;src:url(assets/fonts/nastaliq-raasta.woff2) format("woff2");font-display:swap}
+:root{color-scheme:only light;--red:#c8324b;--deep:#5e1020;--tint:#f8dde2;--paper:#fffafb;--edge:#2c0a13;--find:#ff9632;
+  --ui:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;--bar:64px;--side:clamp(18px,4.4vw,96px);--pad:clamp(4rem,11svh,7.5rem)}
+*{box-sizing:border-box;margin:0}
+html{scroll-padding-top:var(--bar);-webkit-text-size-adjust:100%}
+body{font:450 1.125rem/1.5 Overpass,"Segoe UI",sans-serif;color:var(--deep);background:var(--deep)}
+::selection{background:var(--red);color:#fff}
+a{color:inherit;text-underline-offset:.18em;text-decoration-thickness:.08em}a:hover{text-decoration-thickness:.16em}
+:focus-visible{outline:3px solid var(--red);outline-offset:3px;border-radius:2px}
+:is(.top,.hero,.works,.inst,footer) :focus-visible{outline-color:#fff}
+h1,h2,h3{font-weight:800;letter-spacing:-.02em;line-height:1.08;text-wrap:balance}
+p{text-wrap:pretty;max-width:34em}img,svg{display:block}button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.btn{display:inline-block;background:var(--red);color:#fff;font-weight:700;line-height:1.2;text-decoration:none;border-radius:4px;padding:.95em 1.3em .8em;white-space:nowrap}
+.btn:hover{background:#b3283f}.btn:active{background:#9d1f35}
+.skip{position:fixed;left:var(--side);top:-80px;z-index:40;background:#fff;color:var(--deep);padding:.8rem 1rem .65rem}.skip:focus{top:10px}
+section{padding:var(--pad) var(--side)}section>h2,.lines>h2{font-size:clamp(2.5rem,5.2vw,5.6rem)}
+
+.top{position:sticky;top:0;z-index:20;height:var(--bar);display:flex;align-items:center;gap:1.8rem;padding:0 var(--side);background:var(--deep);color:#fff;font-size:1.0625rem;font-weight:600}
+.top>a:not(.btn){padding:.5rem 0 .3rem}.top .name{display:flex;align-items:center;gap:.6rem;margin-right:auto;font-size:1.5rem;font-weight:800;letter-spacing:-.02em;text-decoration:none}
+.top .ver{font-weight:500;margin-right:-.9rem;padding:.5rem 0 .3rem}.intro .ver{display:none}
+.name img{width:34px;height:34px;margin-top:-.18em}.top .btn{font-size:1rem;padding:.72em 1.05em .58em}
+
+/* ---- The demo: a Windows screen that works ---- */
+.hero{background:var(--deep);color:#fff;padding:0 var(--side)}
+.js .hero{height:calc(100svh - var(--bar));min-height:520px;max-height:1100px;display:flex;flex-direction:column}
+.intro{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.9rem 3rem;align-items:end;padding:clamp(10px,2svh,28px) 0 clamp(18px,3svh,32px)}
+.intro h1{grid-column:1/-1;font-size:clamp(2.1rem,min(5.05vw,9.4svh),7rem)}.intro h1 span{white-space:nowrap}
+.intro p{font-size:clamp(1.1rem,1.5vw,1.45rem);line-height:1.35;font-weight:500;max-width:none}.intro .note{font-size:1.0625rem}
+.scr{position:relative;flex:1;min-height:0;container-type:size;border:8px solid var(--edge);border-bottom:0;border-radius:14px 14px 0 0;background:#3b4a3e url(assets/a/wallpaper.webp) 50% 42%/cover;font:1em/1.4 var(--ui);font-size:clamp(15px,min(1.2vw,2.1svh),20px);color:#1f1f1f;overflow:hidden}
+html:not(.js) .scr{height:560px}
+.scr>*{--w:min(22.5em,calc((100cqh - 5.2em)*.9375))}
+.win{position:absolute;left:2.4%;top:3.4%;bottom:calc(3em + 3.4cqh);width:calc(100% - 7.2% - var(--w));background:#fff;border-radius:8px;overflow:hidden;box-shadow:0 0 0 1px #0000002e,0 1em 2.6em #0009}
+.tabs{display:flex;align-items:flex-end;height:2.6em;background:#d3e3fd;padding-left:.6em}
+.tab{display:flex;align-items:center;gap:.6em;width:16em;height:2.7em;padding:0 .8em;background:#fff;border-radius:.65em .65em 0 0;font-size:.8em}
+.fav{position:relative;width:1.3em;height:1.3em;flex:none}.fav>*{position:absolute;inset:0;width:100%;height:100%}
+.tab b{font-weight:400;flex:1;white-space:nowrap}.tab i{font-style:normal}.tab .t2,[data-page=gal] .t1{display:none}[data-page=gal] .t2{display:inline}
+.tab .x,.plus{width:.95em;height:.95em;flex:none}.plus{align-self:center;margin:.3em 0 0 .8em}
+.ctl{margin-left:auto;align-self:flex-start;display:flex}.ctl svg{width:2.9em;height:2.1em;padding:.65em 1.05em}
+.tool{display:flex;align-items:center;gap:1.15em;height:2.85em;padding:0 1em;border-bottom:1px solid #e1e5ec}.tool>svg{width:1.1em;height:1.1em;flex:none}.tool .off{opacity:.35}
+.re{flex:none;width:2em;height:2em;margin:0 -.45em;border-radius:50%;display:grid;place-items:center}.re svg{width:1.1em;height:1.1em}.re:hover{background:#e4e9f1}
+.omni{flex:1;display:flex;align-items:center;gap:.7em;height:2.1em;border-radius:1.1em;background:#e9eef6;padding:0 .9em;min-width:0}.omni svg{width:1em;height:1em;flex:none}.omni span{white-space:nowrap}.omni .star{margin-left:auto}
+.me{width:1.6em;height:1.6em;border-radius:50%;background:#7a5ca8;color:#fff;display:grid;place-items:center;font-size:.85em}
+.page{position:absolute;inset:5.45em 0 0;overflow:hidden;background:#fff}
+.err{position:relative;margin:min(2.6em,7%) auto 0;width:27em;max-width:calc(100% - 3em);color:#5f6368;line-height:1.6}.err p{max-width:none}
+.err .sad{width:3.4em;height:3.4em;margin-left:-.4em}.err h3{font:500 1.6em/1.3 var(--ui);letter-spacing:0;color:#202124;margin:.45em 0 .35em}.err .x{margin-top:.7em}.err ul{padding-left:1.5em}
+.err .code{font-size:.8em;margin-top:1em}.rl{position:absolute;right:0;top:100%;margin-top:.7em;background:#0b57d0;color:#fff;border-radius:1.3em;padding:.42em 1.5em;font-weight:500}.rl:hover{background:#0a4cb5}
+:is(.win,.app) :focus-visible{outline-color:var(--deep);outline-offset:2px}.win .rl:focus-visible{border-radius:1.3em}.win .re:focus-visible{border-radius:50%}
+.gal{position:absolute;inset:0;display:flex;gap:.5em;padding:.5em;visibility:hidden}.gal>div{flex:1;display:flex;flex-direction:column;gap:.5em;min-width:0}.gal img{width:100%;height:auto}
+[data-page=load] :is(.err,.fav svg),[data-page=gal] .err{visibility:hidden}[data-page=gal] .gal{visibility:visible}
+[data-page=gal] .gal img{animation:in .25s both}.gal>:nth-child(2) img{animation-delay:.07s!important}.gal>:nth-child(3) img{animation-delay:.14s!important}.gal>:nth-child(4) img{animation-delay:.21s!important}@keyframes in{from{opacity:0}}
+@container (max-height:540px){.err .x{display:none}}@container (max-height:400px){.rl{display:none}}
+.spin{border:.16em solid #0b57d0;border-right-color:transparent;border-radius:50%;opacity:0}[data-page=load] .spin{opacity:1;animation:spin .8s linear 4}@keyframes spin{to{transform:rotate(1turn)}}
+.bar{position:absolute;left:0;right:0;bottom:0;height:3em;background:#eceff5;display:flex;align-items:center;justify-content:center;gap:1.05em}
+.bar>svg,.bar>span>svg{width:1.55em;height:1.55em}.bar .run{position:relative}.bar .run::after{content:"";position:absolute;left:25%;right:25%;bottom:-.42em;height:.18em;border-radius:1em;background:#0067c0}
+.tray{position:absolute;right:.9em;top:0;bottom:0;display:flex;align-items:center;gap:.75em;font-size:.8em;line-height:1.35}.tray svg{width:1.25em;height:1.25em}.tray img{width:1.5em;height:1.5em}.tray time{text-align:right;white-space:nowrap}
+.app{position:absolute;right:2.4%;bottom:calc(3em + 3.4cqh);width:var(--w);aspect-ratio:360/384;border-radius:8px;box-shadow:0 1em 2.6em #0009}
+.app img{position:absolute;inset:0;width:100%;height:100%;visibility:hidden}.app img.on{visibility:visible}
+.knob{position:absolute;left:26.67%;top:17.97%;width:46.67%;aspect-ratio:1;border-radius:50%;touch-action:manipulation;-webkit-tap-highlight-color:transparent}.app .knob:focus-visible{outline-width:4px;outline-offset:4px;border-radius:50%}.knob:hover{background:#5e10200d}.knob:active{background:#5e10201f}html:not(.js) .knob{display:none}
+@media(prefers-reduced-motion:no-preference){.knob.new::after{content:"";position:absolute;inset:0;border:3px solid var(--red);border-radius:50%;animation:call 2.2s ease-out infinite}}@keyframes call{0%{transform:scale(1);opacity:.9}70%,to{transform:scale(1.22);opacity:0}}
+@media(prefers-reduced-motion:reduce){.scr *{animation:none!important}}
+.after{display:none}html:not(.js) .after{display:block;margin:0;padding:3rem 0 0}.after figcaption{font-size:2rem;line-height:1.1;font-weight:800;margin-bottom:1rem}.after img{width:100%;height:auto}html:not(.js) :is(.note,.rl){display:none}html:not(.js) .hero{padding-bottom:3rem}
+
+/* ---- What Connect changes: the line to the site ---- */
+.change{background:var(--paper);padding:0 0 0 var(--side);display:grid;grid-template-columns:minmax(0,1fr) 25vw;position:relative}
+.lines{padding:var(--pad) 0}.lines h3{font-size:clamp(1.5rem,2.2vw,2.2rem);margin:clamp(2.2rem,6svh,4rem) 0 1rem}
+.wall{position:relative;overflow:hidden;height:100%;contain:size}.wall img{width:100%;height:auto}
+.wall b{position:absolute;z-index:1;left:0;top:0;background:var(--deep);color:#fff;font-size:clamp(1.1rem,1.4vw,1.4rem);line-height:1.2;padding:.75em 1em .6em}
+.row{display:flex;align-items:center;font-size:clamp(15px,1.25vw,21px);--t:.62em}
+.lap{flex:none;width:17em;position:relative}.lap::after{content:"";display:block;height:.75em;margin:0 -1em;background:var(--edge);border-radius:.15em .15em .8em .8em}
+.mini{border:.5em solid var(--edge);border-radius:.7em .7em 0 0;background:#fff;height:10.6em;overflow:hidden;font-family:var(--ui);color:#202124}.mini p{display:flex;align-items:center;gap:.6em;font-size:.92em;height:2.5em;padding:0 .7em;border-bottom:1px solid #e1e5ec}.mini p svg{width:1em}.mini p span{flex:1;background:#e9eef6;border-radius:1em;padding:.15em .8em .2em}
+.bad{padding:1em .9em}.bad .sad{width:2.4em;height:2.4em;margin-left:-.25em}.bad b{display:block;font-weight:500;font-size:1.06em;margin-top:.4em;white-space:nowrap}.pix{display:grid;grid-template-columns:1fr 1.9fr;gap:.35em;padding:.35em}.pix img{width:100%;height:7.1em;object-fit:cover;object-position:50% 25%}
+.wire{flex:1;min-width:1.4em;height:var(--t);background:var(--red);position:relative;z-index:0}.lap+.wire{margin-right:-1px}
+.off .last{background:none;flex:1.5}.off .last i{position:absolute;top:0;height:100%;width:44%;background:var(--red)}.off .last i:first-child{left:-1px;transform-origin:0 50%;rotate:32deg}.off .last i:last-child{right:0;transform-origin:100% 50%;rotate:-32deg}.on .last{flex:1.5}
+.isp{flex:none;width:18em;color:#fff;position:relative;z-index:1;display:grid;grid-template-rows:1fr auto 1fr}.isp>div:not(.slot){background:var(--deep);padding:1em 1.1em .9em}.isp p{font-weight:700;font-size:1.12em;line-height:1.2}.isp .end{font-weight:800;font-size:1.62em;line-height:1.15;padding:.7em .7em .6em!important;text-wrap:balance}
+.find{display:flex;align-items:center;gap:.7em;margin-top:.7em;background:#fff;color:#1f1f1f;border-radius:4px;padding:.5em .7em;font:1em/1.3 var(--ui)}.find span{margin-right:auto}.find b{font-weight:400;color:#5f6368;border-right:1px solid #d5d8de;padding-right:.7em}.find svg{width:.95em}
+.slot{height:3.5em;display:flex;align-items:center;justify-content:center;background:linear-gradient(var(--red),var(--red)) 0 50%/100% var(--t) no-repeat}
+.pill{display:flex;align-items:center;height:2.3em;background:#fff;color:#1f1f1f;border:.14em solid var(--deep);border-radius:1.2em;font:500 1.12em/1 var(--ui);white-space:nowrap;padding:0 .75em}.pill mark{background:var(--find);color:#1f1f1f;padding:.22em 0 .26em}
+.a2{border-radius:1.2em .3em .3em 1.2em;margin-right:auto;margin-left:1em;order:-1}.b2{border-radius:.3em 1.2em 1.2em .3em;margin-right:-2.6em}
+.strip{display:none}
+
+/* ---- Switches by itself ---- */
+.self{background:var(--red);color:#fff;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2rem 5rem;align-items:center;padding-block:clamp(3rem,8svh,5rem)}.self h2{font-size:clamp(2.2rem,4.2vw,4.4rem);max-width:12em}.self p{font-size:clamp(1.15rem,1.6vw,1.5rem);line-height:1.4;margin-top:1.1rem;font-weight:500;max-width:26em}.self img{width:clamp(280px,28vw,440px);height:auto}
+
+/* ---- Will it work? ---- */
+.works{background:var(--deep);color:#fff;display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:clamp(2rem,5svh,3.5rem) clamp(2.5rem,6vw,7rem)}
+.works>h2{grid-column:1/-1}.works h3{font-size:clamp(1.5rem,2.3vw,2.3rem);margin-bottom:.5em}
+.seen{font:clamp(16px,1.45vw,24px)/1.4 var(--ui);background:#fff;color:#5f6368;margin:0 0 2.4rem calc(-1*var(--side));overflow:hidden}.seen .tool{color:#1f1f1f;padding-left:var(--side)}
+.seen .say{padding:clamp(1.8rem,4.6vw,4.4rem) 1.2rem clamp(1.8rem,4vw,4rem) var(--side)}.say b{display:block;font-weight:500;color:#202124;font-size:clamp(1.6rem,2.9vw,3rem);line-height:1.2}.say span{display:block;margin-top:.7em;font-size:1.15em}.say small{display:block;font-size:.85em;margin-top:1.3em}
+.nope{display:grid;align-content:start;gap:2.4rem}.tile{display:grid;grid-template-columns:auto 1fr auto;gap:.05em .6em;align-items:center;font:1.3rem/1.35 var(--ui);background:#f6f6f6;color:#1b1b1b;border-radius:6px;padding:.6em .7em .65em;margin-bottom:.95rem;width:min(100%,19rem)}
+.tile svg{width:.85em;height:.85em}.tile .rd{color:#c42b1c}.tile b{font-weight:600}.tile span{grid-column:2;color:#c42b1c;font-size:.86em}.tile .gy{color:#5d5d5d}
+.sure{grid-column:1/-1;font-size:clamp(1.25rem,1.9vw,1.8rem);line-height:1.35;font-weight:500;max-width:none;text-wrap:balance;padding-top:.6rem}
+
+/* ---- Not a VPN ---- */
+.vpn{background:var(--paper)}
+.vpn .hd{display:flex;justify-content:space-between;align-items:center;gap:2rem 4rem;flex-wrap:wrap}.vpn h2{font-size:clamp(3.2rem,8.6vw,9.6rem);line-height:1}
+.vpn figure{margin:0;text-align:center}.vpn figure span{display:block;font:clamp(4rem,6.6vw,7rem)/2.05 Nastaliq,serif;color:var(--red);margin:-.42em 0 -.12em}.vpn figcaption{font-weight:600}
+table{border-collapse:collapse;width:100%;margin-top:clamp(2rem,6svh,4rem);font-size:clamp(1.125rem,1.75vw,1.65rem);line-height:1.3}th,td{text-align:left;vertical-align:top;padding:1.05em 1.5em .85em 0;border-top:2px solid #5e102040;width:24%}thead :is(th,td){border:0;padding-top:0;padding-bottom:.6em}tbody th{width:52%;font-weight:500}thead th{font-weight:700}td:last-child{font-weight:800}
+
+.sees{font-size:clamp(1.125rem,1.75vw,1.65rem);line-height:1.3;font-weight:800;max-width:none;border-top:2px solid #5e102040;padding-top:1.05em}
+
+/* ---- What it will ask ---- */
+.ask{background:var(--tint)}.ask>p{font-size:clamp(1.2rem,1.7vw,1.6rem);line-height:1.35;margin:1rem 0 0;max-width:30em}
+.ask ol{list-style:none;padding:0;margin-top:clamp(2.5rem,7svh,5rem);display:grid;gap:clamp(3.5rem,10svh,7rem)}.ask li{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,8fr);gap:1.6rem clamp(2rem,5vw,6rem);align-items:center}
+.ask h3{font-size:clamp(1.6rem,2.7vw,2.8rem)}.ask li p{margin-top:.8em;max-width:26em}
+.dlgs{font:clamp(14px,1.12vw,18px)/1.45 var(--ui)}
+.ask li:first-child{grid-template-columns:minmax(0,1fr)}.ask li:first-child .dlgs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(1rem,2vw,2rem)}
+.ss{min-height:19em;background:#0067c0;color:#fff;padding:1.7em 1.9em;display:flex;flex-direction:column;gap:1em}.ss>span{max-width:31em}.ss strong{font-size:1.65em;font-weight:400;line-height:1.2}.ss .btns{margin-top:auto;display:flex;gap:2em;justify-content:flex-end}.ss i{font-style:normal;border:2px solid #fff;padding:.35em 1em;min-width:7.6em;text-align:center}.ss .mi{text-decoration:underline;width:fit-content}
+.c{position:relative}.c::after{content:"";position:absolute;inset:-.6em -.8em;border:.25em solid #ffc53d;border-radius:50%;rotate:-3deg}
+.uac{width:31em;max-width:100%;background:#fbfbfb;color:#1b1b1b;border-radius:8px;overflow:hidden;box-shadow:0 1.2em 2.6em -.6em #5e102080}.uac header{background:#f8d568;padding:.7em 1.5em .75em;display:flex;justify-content:space-between;align-items:center}.uac header svg{width:.8em}.uac>div{padding:1.3em 1.5em 1.4em}.uac strong{display:block;font-size:1.4em;line-height:1.3;font-weight:600}.uac .f{display:grid;grid-template-columns:auto 1fr;gap:0 .9em;align-items:center;margin:1.2em 0 1em}.uac .f img{width:2.4em;height:2.4em;grid-row:1/3}.uac .f b{font-weight:600}
+.uac .btns{display:grid;grid-template-columns:1fr 1fr;gap:1.6em;background:#f0f0f0;padding:1.5em}.uac .btns i{font-style:normal;text-align:center;padding:.5em;border-radius:4px;background:#fff;box-shadow:0 0 0 1px #00000024}.uac .c::after{border-color:var(--red);inset:-.5em -.55em}
+.drv img{width:min(25.7em,100%);height:auto;filter:drop-shadow(0 1em 1.6em #5e10204d)}
+
+/* ---- Install ---- */
+.inst{overflow:hidden;background:var(--red);color:#fff;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 4rem}
+.inst h2{font-size:clamp(3.2rem,9.6vw,11rem);line-height:1;grid-column:1/-1}
+.inst .btn{background:#fff;color:var(--deep);font-size:clamp(1.3rem,2.2vw,2.1rem);font-weight:800;letter-spacing:-.01em;margin:clamp(1.6rem,4svh,2.6rem) 0 1.4rem}.inst .btn:hover{background:var(--tint)}
+.inst p{max-width:31em;font-weight:500}.inst p b{font-weight:800}.inst p+p{margin-top:.9em}
+.inst img{width:clamp(280px,30vw,480px);height:auto;align-self:end}
+
+/* ---- Questions, footer ---- */
+.qs{background:var(--paper);display:grid;grid-template-columns:minmax(0,4fr) minmax(0,8fr);gap:2rem clamp(2rem,5vw,6rem)}.qs h2{font-size:clamp(2.2rem,3.6vw,3.6rem)}
+details+details{border-top:2px solid #5e102040}summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:1rem;font-size:clamp(1.2rem,1.7vw,1.5rem);font-weight:700;line-height:1.25;padding:1.05rem 0 .85rem}summary::-webkit-details-marker{display:none}summary::after{content:"";flex:none;width:1em;height:1em;margin-top:-.2em;background:linear-gradient(currentColor,currentColor) 50%/100% 3px no-repeat,linear-gradient(currentColor,currentColor) 50%/3px 100% no-repeat}details[open] summary::after{background-size:100% 3px,0 0}summary:hover{color:var(--red)}
+details p{padding:0 3rem 1.4rem 0;max-width:38em}
+footer{background:var(--deep);color:#fff;padding:2.6rem var(--side) 2.4rem;font-size:1rem;line-height:1.55;display:grid;gap:.7rem}footer p{max-width:62em}
+
+@media(max-width:820px){
+  :root{--bar:58px}.top :is(.more,.ver){display:none}.intro .ver{display:block;font-size:1rem}.top .name{font-size:1.35rem;gap:.5rem}.name img{width:30px;height:30px}
+  .intro{grid-template-columns:minmax(0,1fr);gap:.5rem;padding:.4rem 0 .9rem}.intro h1{font-size:clamp(1.9rem,min(8.1vw,5svh),4.2rem);line-height:1.05}.intro h1 span{display:block}.intro p{font-size:clamp(1rem,2.05svh,1.3rem);line-height:1.32}.intro .note{font-size:1rem}
+  .js .hero{padding-inline:0}.js .intro{padding-inline:var(--side)}
+  .scr{border-width:7px 7px 0;margin:0 6px;background-image:url(assets/a/wallpaper-phone.webp);font-size:clamp(14px,min(3.75vw,2svh),18px)}
+  .scr>*{--w:min(21em,48cqh)}.win{left:2.5%;width:95%;top:.6em;bottom:calc(var(--w)*1.0667 + 4.6em)}.app{right:2.5%;bottom:3.8em}
+  .ctl svg:nth-child(-n+2),.tool .off,.omni .star,.me,.bar>:nth-child(n+4):not(.tray),.tray .sys,.err .x,.err .code,.rl{display:none}.bar{justify-content:flex-start;padding-left:.9em}.tool{gap:1em;padding:0 .9em}.re{width:2.6em;height:2.6em;margin:0 -.75em}
+  .err{margin-top:.8em;max-width:calc(100% - 2.4em)}.err .sad{width:2.3em;height:2.3em}.err h3{font-size:1.35em;margin:.25em 0 .1em}.gal>:nth-child(4){display:none}
+  .change{display:block;padding:0}.wall{display:none}.lines{padding:var(--pad) var(--side)}
+  .row{flex-direction:column;font-size:16px;--t:10px}.lap{width:17em}.mini{height:9.6em}.wire,.on .last{flex:none;width:var(--t);height:2.4em;min-width:0}.lap+.wire{margin:0 0 -1px}
+  .isp{width:min(100%,21em);grid-template-rows:none}.isp .end{font-size:1.35em}.slot{background:linear-gradient(var(--red),var(--red)) 50%/var(--t) 100% no-repeat}.end{text-align:left}
+  .off .last{flex:none;height:7.2em;width:var(--t)}.off .last i{width:100%;height:42%}.off .last i:first-child{top:-1px;left:0;transform-origin:50% 0;rotate:-36deg}.off .last i:last-child{top:auto;bottom:0;transform-origin:50% 100%;rotate:-36deg}
+  .on .last{height:4.6em}.a2,.b2{margin:0}.b2{position:absolute;z-index:2;left:50%;top:100%;translate:-50% 1em}
+  .strip{display:block;width:100%}.strip img{width:100%;height:240px;object-fit:cover;object-position:50% 72%}
+  .self,.works,.ask li,.ask li:first-child .dlgs,.inst,.qs{grid-template-columns:minmax(0,1fr)}.self img{justify-self:center}
+  .seen{margin-right:calc(-1*var(--side))}
+  .vpn figure{text-align:left}.vpn figure span{width:fit-content}
+  table,tbody,tr,td,tbody th{display:block;width:auto}thead{display:none}tbody tr{border-top:2px solid #5e102040;padding:1rem 0 .8rem}tbody th,td{border:0;padding:0 0 .2rem}tbody th{font-weight:700}td::before{content:attr(data-w) ": "}
+  .ss{min-height:16em}.ss strong{font-size:1.5em}.ss .btns{gap:1.6em}
+  .inst img{justify-self:center;margin-top:2.4rem}details p{padding-right:0}
+}
+@media(max-width:820px){@container (max-height:430px){.tabs{display:none}.page{inset:2.85em 0 0}.scr>*{--w:min(21em,45cqh)}}}
+@media(max-width:379px){.top{gap:.6rem}.top .btn{font-size:.9rem;padding-inline:.8em}}
+</style>
+</head>
+<body>
+<a class="skip" href="#change">Skip the demo</a>
+<header class="top"><a class="name" href="#top"><img src="assets/raasta-logo.svg" alt="" width="34" height="34">Raasta</a><a class="more" href="#works">Will it work?</a><a class="more" href="https://github.com/MrErrorSan/raasta">Source</a><span class="ver">Version 0.0.1, a test release</span><a class="btn" href="#install">Download for Windows</a></header>
+
+<main id="top">
+<section class="hero">
+  <div class="intro"><h1>DeviantArt won’t open? <span>Press Connect.</span></h1>
+    <p>Raasta is a free Windows app for sites your internet provider blocks by name. It&nbsp;isn’t a&nbsp;VPN.</p><p class="ver">The download is version 0.0.1, a test release.</p><p class="note">This is a working demo of the app.</p></div>
+  <div class="scr" id="demo" role="group" aria-label="Demo: a Windows screen with a browser and Raasta">
+    <div class="win" data-page="err">
+      <div class="tabs"><div class="tab"><span class="fav"><svg viewBox="0 0 16 16" fill="none" stroke="#5f6368" stroke-width="1.3"><circle cx="8" cy="8" r="6.4"/><path d="M1.6 8h12.8M8 1.6c4 4 4 8.800 0 12.800M8 1.600c-4 4-4 8.800 0 12.800"/></svg><i class="spin"></i></span><b><i class="t1">www.deviantart.com</i><i class="t2">DeviantArt</i></b><svg class="x" viewBox="0 0 12 12" stroke="#444746" stroke-width="1.3"><path d="M2 2l8 8M10 2l-8 8"/></svg></div><svg class="plus" viewBox="0 0 12 12" stroke="#444746" stroke-width="1.3"><path d="M6 1v10M1 6h10"/></svg>
+      <span class="ctl"><svg viewBox="0 0 12 12" stroke="#1f1f1f"><path d="M1 6h10"/></svg><svg viewBox="0 0 12 12" stroke="#1f1f1f" fill="none"><path d="M1.500 1.500h9v9h-9z"/></svg><svg viewBox="0 0 12 12" stroke="#1f1f1f"><path d="M1 1l10 10M11 1L1 11"/></svg></span></div>
+      <div class="tool"><svg viewBox="0 0 16 16" fill="none" stroke="#444746" stroke-width="1.7"><path d="M14 8H2.500M8 2.500L2.500 8 8 13.500"/></svg><svg class="off" viewBox="0 0 16 16" fill="none" stroke="#444746" stroke-width="1.7"><path d="M2 8h11.500M8 2.500L13.500 8 8 13.500"/></svg><button class="re" type="button" data-reload aria-label="Reload the page in the demo"><svg viewBox="0 0 16 16" fill="none" stroke="#444746" stroke-width="1.700"><path d="M13.500 8A5.500 5.500 0 1 1 11.700 3.900M13.600 1.500v4h-4"/></svg></button>
+      <div class="omni"><svg viewBox="0 0 16 16" fill="none" stroke="#444746" stroke-width="1.500"><path d="M1 4.500h7M12.500 4.500H15M1 11.500h2.500M8 11.500h7"/><circle cx="10.200" cy="4.500" r="2"/><circle cx="5.800" cy="11.500" r="2"/></svg><span>www.deviantart.com</span><svg class="star" viewBox="0 0 16 16" fill="none" stroke="#444746" stroke-width="1.300"><path d="M8 1.800l1.900 4 4.400.500-3.300 3 .900 4.300L8 11.500l-3.900 2.100.900-4.300-3.300-3 4.400-.500z"/></svg></div><span class="me">A</span><svg viewBox="0 0 16 16" fill="#444746"><circle cx="8" cy="3" r="1.400"/><circle cx="8" cy="8" r="1.400"/><circle cx="8" cy="13" r="1.400"/></svg></div>
+      <div class="page">
+        <div class="err"><svg class="sad" viewBox="0 0 48 48" fill="none" stroke="#5f6368" stroke-width="2.600"><path d="M9 5h20l10 10v28H9z"/><path d="M29 5v10h10"/><path d="M18 21v4M30 21v4" stroke-width="3"/><path d="M17.500 36c3.500-4.500 9.500-4.500 13 0"/></svg><h3>This site can’t be reached</h3><p>The connection was reset.</p><div class="x"><p>Try:</p><ul><li>Checking the connection</li><li>Checking the proxy and the firewall</li></ul></div><p class="code">ERR_CONNECTION_RESET</p><button class="rl" type="button" data-reload>Reload</button></div>
+        <div class="gal"><div><img src="assets/a/elephant.webp" alt="" width="480" height="453"><img src="assets/a/perch.webp" alt="" width="480" height="694"></div><div><img src="assets/a/marigold.webp" alt="" width="480" height="790"><img src="assets/a/ram.webp" alt="" width="480" height="412"></div><div><img src="assets/a/parrot.webp" alt="" width="480" height="598"><img src="assets/a/bouquet.webp" alt="" width="480" height="664"></div><div><img src="assets/a/rooster.webp" alt="" width="480" height="636"><img src="assets/a/horse.webp" alt="" width="480" height="588"></div></div>
+      </div>
+    </div>
+    <div class="app"><img class="on" data-s="off" src="assets/app/main-off-light.webp" alt="The Raasta window" width="360" height="384"><img data-s="connecting" src="assets/app/main-connecting-light.webp" alt="" width="360" height="384"><img data-s="connected" src="assets/app/main-connected-light.webp" alt="" width="360" height="384"><button class="knob new" type="button" aria-label="Connect"></button></div>
+    <div class="bar"><svg viewBox="0 0 20 20" fill="#0078d4"><path d="M1 1h8.500v8.500H1zM10.500 1H19v8.500h-8.500zM1 10.500h8.500V19H1zM10.500 10.500H19V19h-8.500z"/></svg><svg viewBox="0 0 20 20" fill="none" stroke="#1f1f1f" stroke-width="1.700"><circle cx="8.500" cy="8.500" r="5.800"/><path d="M13 13l5 5"/></svg><span class="run"><svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="22" fill="#fff"/><path fill="#ea4335" d="M24 13h19.050A22 22 0 0 0 4.950 13l9.520 16.500A11 11 0 0 1 24 13z"/><path fill="#34a853" d="M33.530 29.500L24 46A22 22 0 0 1 4.950 13l9.520 16.500a11 11 0 0 0 19.060 0z"/><path fill="#fbbc04" d="M24 13h19.050A22 22 0 0 1 24 46l9.530-16.500A11 11 0 0 0 24 13z"/><circle cx="24" cy="24" r="8.700" fill="#4285f4"/></svg></span><svg viewBox="0 0 20 20"><path fill="#e8a317" d="M1 4a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v3H1z"/><path fill="#ffd45e" d="M1 7h18v9a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1z"/></svg>
+      <div class="tray"><svg class="sys" viewBox="0 0 16 16" fill="none" stroke="#1f1f1f" stroke-width="1.300"><path d="M3.500 10L8 5.500l4.500 4.500"/></svg><img src="assets/raasta-logo.svg" alt="" width="20" height="20"><svg class="sys" viewBox="0 0 16 16" fill="none" stroke="#1f1f1f" stroke-width="1.300"><path d="M1.200 6.200a9.600 9.600 0 0 1 13.600 0M3.500 8.700a6.300 6.300 0 0 1 9 0M5.800 11.200a3.100 3.100 0 0 1 4.400 0"/><circle cx="8" cy="13" r=".7" fill="#1f1f1f"/></svg><svg class="sys" viewBox="0 0 16 16" fill="none" stroke="#1f1f1f" stroke-width="1.300"><path d="M2 6h2.500L8 3v10L4.500 10H2zM10.500 5.700a3.200 3.200 0 0 1 0 4.600M12.300 3.800a6 6 0 0 1 0 8.400"/></svg><time><span class="clk">4:12 PM</span><br>30/12/2026</time></div></div>
+    <p class="sr" role="status"></p>
+  </div>
+  <figure class="after"><figcaption>After you press Connect</figcaption><picture><source media="(max-width:820px)" srcset="assets/a/demo-on-phone.webp"><img src="assets/a/demo-on.webp" alt="The same screen. The Raasta window says Connected, and www.deviantart.com is full of pictures." width="1168" height="560" loading="lazy"></picture></figure>
+</section>
+
+<section class="change" id="change">
+  <div class="lines"><h2>What Connect changes</h2>
+    <h3>Raasta off</h3>
+    <div class="row off" role="img" aria-label="Raasta off: the name www.deviantart.com travels from your PC. Your internet provider finds deviantart.com in it, and the line to DeviantArt is cut.">
+      <div class="lap"><div class="mini"><p><svg viewBox="0 0 16 16" fill="none" stroke="#444746" stroke-width="1.700"><path d="M13.500 8A5.500 5.500 0 1 1 11.700 3.900M13.600 1.500v4h-4"/></svg><span>www.deviantart.com</span></p><div class="bad"><svg class="sad" viewBox="0 0 48 48" fill="none" stroke="#5f6368" stroke-width="2.600"><path d="M9 5h20l10 10v28H9z"/><path d="M29 5v10h10"/><path d="M18 21v4M30 21v4" stroke-width="3"/><path d="M17.500 36c3.500-4.500 9.500-4.500 13 0"/></svg><b>This site can’t be reached</b></div></div></div>
+      <i class="wire"></i>
+      <div class="isp"><div class="top1"><p>Your internet provider looks for</p><div class="find"><span>deviantart.com</span><b>1/1</b><svg viewBox="0 0 12 12" fill="none" stroke="#5f6368" stroke-width="1.600"><path d="M2 8l4-4 4 4"/></svg><svg viewBox="0 0 12 12" fill="none" stroke="#5f6368" stroke-width="1.600"><path d="M2 4l4 4 4-4"/></svg></div></div><div class="slot"><span class="pill">www.<mark>deviantart.com</mark></span></div><div class="end">Found.<br>Connection cut.</div></div>
+      <i class="wire last"><i></i><i></i></i>
+      <div class="strip"><img src="assets/a/deer.webp" alt="" width="480" height="659" loading="lazy"></div>
+    </div>
+    <h3>Raasta on</h3>
+    <div class="row on" role="img" aria-label="Raasta on: the name travels in two parts, www.devi and antart.com. Your internet provider doesn’t find deviantart.com, and the line reaches DeviantArt.">
+      <div class="lap"><div class="mini"><p><svg viewBox="0 0 16 16" fill="none" stroke="#444746" stroke-width="1.700"><path d="M13.500 8A5.500 5.500 0 1 1 11.700 3.900M13.600 1.500v4h-4"/></svg><span>www.deviantart.com</span></p><div class="pix"><img src="assets/a/falcon.webp" alt="" width="480" height="770" loading="lazy"><img src="assets/a/prince.webp" alt="" width="480" height="305" loading="lazy"></div></div></div>
+      <i class="wire"></i>
+      <div class="isp"><div class="top1"><p>Your internet provider looks for</p><div class="find"><span>deviantart.com</span><b>0/0</b><svg viewBox="0 0 12 12" fill="none" stroke="#5f6368" stroke-width="1.600"><path d="M2 8l4-4 4 4"/></svg><svg viewBox="0 0 12 12" fill="none" stroke="#5f6368" stroke-width="1.600"><path d="M2 4l4 4 4-4"/></svg></div></div><div class="slot"><span class="pill b2">antart.com</span><span class="pill a2">www.devi</span></div><div class="end">Not found.<br>It goes through.</div></div>
+      <i class="wire last"></i>
+      <div class="strip"><img src="assets/a/ducks.webp" alt="" width="480" height="802" loading="lazy"></div>
+    </div>
+  </div>
+  <div class="wall" aria-hidden="true"><b>DeviantArt</b><img src="assets/a/ducks.webp" alt="" width="480" height="802" loading="lazy"><img src="assets/a/vase.webp" alt="" width="480" height="627" loading="lazy"><img src="assets/a/peacock.webp" alt="" width="480" height="659" loading="lazy"></div>
+</section>
+
+<section class="self"><div><h2>If the filter changes, Raasta switches by itself</h2><p>It checks your test sites every hour. When its method stops working, it tries the others.</p></div><img src="assets/app/main-switching-dark.webp" alt="The Raasta window: Connecting. Trying another method." width="360" height="404" loading="lazy"></section>
+
+<section class="works" id="works">
+  <h2>Will it work for you?</h2>
+  <div>
+    <div class="seen" role="img" aria-label="A browser at www.deviantart.com. It says: This site can’t be reached. The connection was reset. ERR_CONNECTION_RESET"><div class="tool"><svg viewBox="0 0 16 16" fill="none" stroke="#444746" stroke-width="1.700"><path d="M13.500 8A5.500 5.500 0 1 1 11.700 3.900M13.600 1.500v4h-4"/></svg><div class="omni"><span>www.deviantart.com</span></div></div><div class="say"><b>This site can’t be reached</b><span>The connection was reset.</span><small>ERR_CONNECTION_RESET</small></div></div>
+    <h3>If your browser says this, probably yes</h3>
+    <p>It often means your internet provider blocks the site by its name. That is the kind of block Raasta gets past.</p>
+  </div>
+  <div class="nope">
+    <h3 style="margin:0">If Raasta says one of these, no</h3>
+    <div><div class="tile"><svg class="rd" viewBox="0 0 12 12" stroke="currentColor" stroke-width="2.200"><path d="M1.500 1.500l9 9M10.500 1.500l-9 9"/></svg><b>DeviantArt</b><svg class="gy" viewBox="0 0 12 12" stroke="currentColor" stroke-width="1.200"><path d="M2 2l8 8M10 2l-8 8"/></svg><span>No connection</span></div><p>The site may be down, or your provider blocks its address. No method can fix that.</p></div>
+    <div><div class="tile"><svg class="rd" viewBox="0 0 12 12" stroke="currentColor" stroke-width="2.200"><path d="M1.500 1.500l9 9M10.500 1.500l-9 9"/></svg><b>DeviantArt</b><svg class="gy" viewBox="0 0 12 12" stroke="currentColor" stroke-width="1.200"><path d="M2 2l8 8M10 2l-8 8"/></svg><span>DNS block</span></div><p>Your provider sends your PC a false address for the site. No method can fix that either.</p></div>
+  </div>
+  <p class="sure">Not sure? Try it. Raasta shows which one it is. It was tested on PTCL in Pakistan; other providers may differ.</p>
+</section>
+
+<section class="vpn">
+  <div class="hd"><h2>It isn’t a VPN</h2><figure><span lang="ur" dir="rtl">راستہ</span><figcaption>Raasta is Urdu for “the way through”</figcaption></figure></div>
+  <table><thead><tr><td></td><th scope="col">A VPN</th><th scope="col">Raasta</th></tr></thead><tbody>
+    <tr><th scope="row">A company’s server in between</th><td data-w="A VPN">Yes</td><td data-w="Raasta">None</td></tr>
+    <tr><th scope="row">The IP address websites see</th><td data-w="A VPN">The VPN’s</td><td data-w="Raasta">Yours, as before</td></tr>
+  </tbody></table>
+  <p class="sees">Your internet provider can still see which sites you visit, as before.</p>
+</section>
+
+<section class="ask" id="before">
+  <h2>Expect 3 warnings</h2><p>You’ll see these when you install and first open Raasta. Here is why each one appears, and what to press.</p>
+  <ol>
+    <li><div><h3>Windows warns about the setup</h3><p>Raasta isn’t code-signed yet, so Windows doesn’t know who made it. Click <b>More info</b>, then <b>Run anyway</b>.</p></div>
+      <div class="dlgs" role="img" aria-label="Two Windows SmartScreen windows. In the first, More info is circled. In the second, Run anyway is circled."><div class="ss"><strong>Windows protected your PC</strong><span>Microsoft Defender SmartScreen prevented an unrecognized app from starting. Running this app might put your PC at risk.</span><span class="mi c">More info</span><div class="btns"><i>Don’t run</i></div></div><div class="ss"><strong>Windows protected your PC</strong><span>Microsoft Defender SmartScreen prevented an unrecognized app from starting. Running this app might put your PC at risk.</span><span>App: Raasta-Setup-0.0.1.exe<br>Publisher: Unknown publisher</span><div class="btns"><i class="c">Run anyway</i><i>Don’t run</i></div></div></div></li>
+    <li><div><h3>Windows asks for administrator rights</h3><p>Raasta always runs as administrator. Without that it can’t change how your connection starts. Press <b>Yes</b>.</p></div>
+      <div class="dlgs" role="img" aria-label="The Windows User Account Control prompt for Raasta-Setup-0.0.1.exe, publisher unknown. Yes is circled."><div class="uac"><header>User Account Control<svg viewBox="0 0 12 12" stroke="#1b1b1b" stroke-width="1.200"><path d="M1 1l10 10M11 1L1 11"/></svg></header><div><strong>Do you want to allow this app from an unknown publisher to make changes to your device?</strong><div class="f"><img src="assets/raasta-logo.svg" alt="" width="34" height="34"><b>Raasta-Setup-0.0.1.exe</b><span>Publisher: Unknown</span></div></div><div class="btns"><i class="c">Yes</i><i>No</i></div></div></div></li>
+    <li><div><h3>Raasta asks before it loads its driver</h3><p>The driver is called WinDivert. It’s free, and some antivirus apps warn about it. Nothing changes until you press <b>Continue</b>.</p></div>
+      <div class="dlgs drv"><img src="assets/app/main-driver-light.webp" alt="The Raasta window: Raasta needs a network driver. Buttons: Continue, Not now." width="360" height="370" loading="lazy"></div></li>
+  </ol>
+</section>
+
+<section class="inst" id="install">
+  <h2>Install Raasta</h2>
+  <div><a class="btn" href="https://github.com/MrErrorSan/raasta/releases/download/v0.0.1/Raasta-Setup-0.0.1.exe">Download for Windows</a>
+  <p><b>You get version 0.0.1, a test release (7.5&nbsp;MB).</b> For 64-bit Windows 10 (version 1809 or later) and Windows 11.</p>
+  <p>The pictures on this page show 0.0.2, which isn’t out yet. In 0.0.1 the window looks older and the first setup takes 5&nbsp;to&nbsp;8&nbsp;minutes.</p>
+  <p>Windows will warn you. <a href="#before">See the 3 warnings</a></p></div>
+  <img src="assets/app/main-finding-light.webp" alt="The Raasta window on its first start: Setting up. Finding a method that works." width="360" height="336" loading="lazy">
+</section>
+
+<section class="qs"><h2>Questions</h2><div>
+  <details><summary>How does it work?</summary><p>Your browser says the site’s name out loud when it starts a secure connection (this is called SNI). Some providers run a filter (DPI) that reads it and cuts the connection. Raasta runs zapret2, a free engine that changes how those first packets look. After that, your traffic goes as usual.</p></details>
+  <details><summary>What does it send about me?</summary><p>Nothing. It opens your test sites to check them, and from 0.0.2 it asks GitHub once a week whether there is an update. You can turn that off.</p></details>
+  <details><summary>What if I quit it?</summary><p>The bypass stops with it and your connection goes direct, as before. The same happens if it crashes.</p></details>
+  <details><summary>My antivirus removed a file</summary><p>Raasta shows which one. Restore it from quarantine, then press Retry.</p></details>
+  <details><summary>How do I remove it?</summary><p>Open Settings, Apps, Raasta, then Uninstall. It removes the engine files and asks whether to delete your settings.</p></details>
+  <details><summary>Am I allowed to use it?</summary><p>That depends on the rules where you live and your provider’s terms. Raasta can’t tell you.</p></details>
+</div></section>
+</main>
+
+<footer>
+  <p>Free software under the <a href="https://github.com/MrErrorSan/raasta/blob/main/LICENSE">GPL</a>. Built on <a href="https://github.com/bol-van/zapret2">zapret2</a> by bol-van and <a href="https://github.com/basil00/WinDivert">WinDivert</a>.</p>
+  <p>Not affiliated with DeviantArt, PTCL, Google, Microsoft, GitHub, the Cleveland Museum of Art, or the makers of zapret2 and WinDivert. Names belong to their owners. The gallery in the demo is a stand-in for DeviantArt’s own page.</p>
+  <p>Paintings, all CC0 from the <a href="https://www.clevelandart.org/open-access">Cleveland Museum of Art</a>: <a href="https://clevelandart.org/art/1944.501" title="Rooster, c. 1620">rooster</a>, <a href="https://clevelandart.org/art/1972.285" title="Green Parrot, c. 1820">parrot</a>, <a href="https://clevelandart.org/art/2005.202" title="Royal Elephant Ramkali with a Mahout, c. 1761">elephant</a>, <a href="https://clevelandart.org/art/2013.298" title="A royal ram with a gold chain, c. 1585">ram</a>, <a href="https://clevelandart.org/art/2013.299" title="A pair of Brahminy ducks, c. 1595">ducks</a>, <a href="https://clevelandart.org/art/2013.351.b" title="Flowering Marigold (verso), c. 1765">marigold</a>, <a href="https://clevelandart.org/art/2013.354" title="Vase with flower arrangement and scrollwork, c. 1750–1800">vase</a>, <a href="https://clevelandart.org/art/2018.159" title="Woman Addressing a Peacock: Gujari Ragini of Megh, from a Ragamala, c. 1680">peacock</a>, <a href="https://clevelandart.org/art/2018.161" title="Still Life: Bouquet of Flowers Emerging from the Grass, c. 1750">flowers</a>, <a href="https://clevelandart.org/art/2018.164" title="Prince Mathu Singh of Jatoli on a Blue Horse Riding to Udaipur, c. 1720">blue horse</a>, <a href="https://clevelandart.org/art/2018.165" title="Falcon on a Perch, c. 1610">falcon</a>, <a href="https://clevelandart.org/art/2018.167" title="Woman Feeding Deer: Todi Ragini, from a Ragamala, c. 1610">deer</a>, <a href="https://clevelandart.org/art/1968.42" title="Falcon, c. 1770">second falcon</a>, <a href="https://clevelandart.org/art/2018.140" title="Prince Amar Singh Drives His Own Elephant, c. 1695">second elephant</a>. Wallpaper: <a href="https://clevelandart.org/art/2014.12">Vale of Kashmir</a>, Robert S. Duncanson, 1867.</p>
+</footer>
+
+<script>
+(()=>{
+  const q=s=>document.querySelector(s),win=q('.win'),knob=q('.knob'),say=q('.sr'),shots=[...document.querySelectorAll('.app img')];
+  const slow=matchMedia('(prefers-reduced-motion: reduce)').matches?.4:1;
+  let state='off',timer,load;
+  // The three states of the real window, and what its round button is called in each.
+  const NAME={off:'Connect',connecting:'Cancel',connected:'Disconnect'};
+  function set(s){state=s;for(const i of shots)i.classList.toggle('on',i.dataset.s===s);knob.setAttribute('aria-label',NAME[s])}
+  // A reload shows the error while Raasta is off, and the page while it is on.
+  function reload(){
+    clearTimeout(load);win.dataset.page='load';const kept=document.activeElement?.classList.contains('rl');
+    load=setTimeout(()=>{const on=state==='connected';win.dataset.page=on?'gal':'err';say.textContent=on?'Connected. DeviantArt opens.':'This site can’t be reached. The connection was reset.';if(on&&kept)q('.re').focus()},750*slow);
+  }
+  knob.addEventListener('click',()=>{
+    knob.classList.remove('new');clearTimeout(timer);
+    if(state!=='off'){set('off');say.textContent='Raasta is off. Reload the page to see the error again.';return}
+    set('connecting');say.textContent='Connecting';
+    timer=setTimeout(()=>{set('connected');timer=setTimeout(reload,350*slow)},1300*slow);
+  });
+  for(const b of document.querySelectorAll('[data-reload]'))b.addEventListener('click',reload);
+})();
+</script>
+</body>
+</html>
