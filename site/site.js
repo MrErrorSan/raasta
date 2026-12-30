@@ -247,8 +247,8 @@
     K.boom.setAttribute('transform', `translate(${n2(K.xg)} ${n2(K.py)}) rotate(${n2(a)})`); i0.style.display = t === 1 ? 'none' : ''; i90.style.opacity = t; K.shade.innerHTML = armShade(K.xg, K.py, RW, a * Math.PI / 180);
     const from = K.cut - mix(RW * .1715, RW * .33, cut), gap = mix(RW * .343, RW * 1.3, cut); slip.style.display = cut ? 'none' : ''; K.tops.forEach(e => cut ? e.setAttribute('stroke-dasharray', `${n2(from)} ${n2(gap)} 99999`) : e.removeAttribute('stroke-dasharray'));
 
-    // Connect: the pointer comes, presses, and only then does anything change
-    const now = p < 1.42 ? 0 : p < 1.72 ? 1 : 2; shots.forEach((e, i) => fade(e, i === now));
+    // Connect: the pointer comes, presses, and only then does anything change. "Connected" shows as the barrier lifts.
+    const now = p < 1.42 ? 0 : p < 2.68 ? 1 : 2; shots.forEach((e, i) => fade(e, i === now));
     const go = part(1.08, 1.34, p), out = part(1.8, 1.95, p), rip = mid(0, 1, (p - 1.35) / .17);
     ptr.style.opacity = go ? Math.min(1, go * 4) * (1 - out) : 0; ptr.style.transform = `translate(${mix(330, 190, go)}px,${mix(350, 172, go)}px) scale(${p > 1.34 && p < 1.4 ? .86 : 1})`;
     ring.style.opacity = rip > 0 && rip < 1 ? 1 - rip * rip : 0; ring.style.transform = `scale(${.35 + rip * .95})`;

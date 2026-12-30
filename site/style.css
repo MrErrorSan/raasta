@@ -183,6 +183,7 @@ html:not(.move) .turn .x{display:none}
 
 .install .in{padding-top:72px;padding-bottom:80px;padding-left:calc(var(--m) + var(--rw) + 56px)}
 .install h2{font-size:clamp(44px,7vw,104px);letter-spacing:-.038em;line-height:.95}
+.install .warn{margin:20px 0}.install .warn a{color:inherit;text-underline-offset:4px}
 .go{position:relative;display:inline-flex;height:var(--rw);padding:calc(var(--rw)*.13);margin:46px 0 40px;text-decoration:none}
 .go>span{display:flex;align-items:center;gap:20px;background:var(--deep);color:var(--white);border-radius:4px;padding:0 38px;font-weight:800;font-size:clamp(21px,2.3vw,32px);letter-spacing:-.012em;white-space:nowrap}
 .go:hover>span{background:#7c172c}
