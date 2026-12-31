@@ -6,7 +6,8 @@
 
 <p align="center">
   One-click access to sites your ISP blocks by name, from the Windows tray.<br>
-  <em>Raasta</em> (راستہ) is Urdu for "the way through".
+  <em>Raasta</em> (راستہ) is Urdu for "the way through".<br>
+  <a href="https://mrerrorsan.github.io/raasta/">Website</a>
 </p>
 
 > **Status: in development.** 0.0.1 was the first test build; 0.0.2 adds automatic updates. The
@@ -56,8 +57,16 @@ that block you by IP address, or that are blocked in other ways, stay blocked.
 
 ## Install
 
-Releases are on the [Releases page](https://github.com/MrErrorSan/raasta/releases)
-as `Raasta-Setup-<version>.exe`, with `SHA256SUMS.txt`. Run the setup and open Raasta
+Paste this into PowerShell. It downloads the newest setup, checks it and starts it (for now
+that is a test release); Windows asks for permission first:
+
+```powershell
+irm https://raw.githubusercontent.com/MrErrorSan/raasta/main/install.ps1 | iex
+```
+
+Prefer to download it yourself? Releases are on the
+[Releases page](https://github.com/MrErrorSan/raasta/releases) as
+`Raasta-Setup-<version>.exe`, with `SHA256SUMS.txt`. Run the setup and open Raasta
 from the Start menu. A winget package (`winget install MrErrorSan.Raasta`) will follow
 from 0.0.2.
 
