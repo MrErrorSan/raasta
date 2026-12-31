@@ -13,11 +13,18 @@ use std::process::{Command, Stdio};
 use std::ptr::null_mut;
 use windows_sys::Win32::Foundation::LocalFree;
 use windows_sys::Win32::Security::Authorization::{
-    ConvertSecurityDescriptorToStringSecurityDescriptorW, GetNamedSecurityInfoW, SDDL_REVISION_1, SE_FILE_OBJECT,
+    ConvertSecurityDescriptorToStringSecurityDescriptorW, ConvertStringSecurityDescriptorToSecurityDescriptorW,
+    GetNamedSecurityInfoW, SetNamedSecurityInfoW, SDDL_REVISION_1, SE_FILE_OBJECT,
 };
-use windows_sys::Win32::Security::{DACL_SECURITY_INFORMATION, OWNER_SECURITY_INFORMATION};
+use windows_sys::Win32::Security::{
+    GetSecurityDescriptorDacl, DACL_SECURITY_INFORMATION, OWNER_SECURITY_INFORMATION,
+    PROTECTED_DACL_SECURITY_INFORMATION,
+};
 
 const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
+
+/// The data folder's whole access list, sorted: read for Users, full control for Administrators and SYSTEM.
+const ENTRIES: [&str; 3] = ["A;OICI;0x1200a9;;;BU", "A;OICI;FA;;;BA", "A;OICI;FA;;;SY"];
 
 /// Creates `dir` and makes it admin-only for writing, recursively: owner Administrators, full control for
 /// Administrators and SYSTEM, read for Users, nothing inherited from `%ProgramData%` (whose default lets any user
@@ -57,14 +64,14 @@ fn is_closed(dir: &Path) -> bool {
     access(dir).is_some_and(|sddl| sddl.starts_with("O:BA") && only_admins_write(&sddl))
 }
 
-/// Of a security descriptor as text: nothing inherited, and exactly the three entries of `grant`.
+/// Of a security descriptor as text: nothing inherited, and exactly `ENTRIES`.
 fn only_admins_write(sddl: &str) -> bool {
     let Some((flags, entries)) = sddl.split_once("D:").and_then(|(_, list)| list.split_once('(')) else {
         return false;
     };
     let mut entries: Vec<&str> = entries.trim_end_matches(')').split(")(").collect();
     entries.sort_unstable();
-    flags.contains('P') && entries == ["A;OICI;0x1200a9;;;BU", "A;OICI;FA;;;BA", "A;OICI;FA;;;SY"]
+    flags.contains('P') && entries == ENTRIES
 }
 
 /// The folder's owner and access list as SDDL text.
@@ -104,18 +111,36 @@ fn delete_updates(dir: &Path) -> std::io::Result<()> {
 
 /// The folder alone gets the grants, as inheritable entries; `reset_contents` makes everything inside inherit them.
 /// Granting with `/T` instead left every file with an empty access list, unreadable even by Raasta (fixed 2026-12-14).
+///
+/// It replaces the whole list in one step. `icacls /inheritance:r /grant:r` kept what somebody had granted to another
+/// account on the folder itself, so whoever made the folder first could go on writing to it (fixed 2026-12-31).
 fn grant(dir: &Path) -> std::io::Result<()> {
-    icacls(
-        dir,
-        &[
-            "/inheritance:r",
-            "/grant:r",
-            "*S-1-5-32-544:(OI)(CI)F",
-            "*S-1-5-18:(OI)(CI)F",
-            "*S-1-5-32-545:(OI)(CI)RX",
-            "/Q",
-        ],
-    )
+    let wide = |s: &std::ffi::OsStr| -> Vec<u16> { s.encode_wide().chain(Some(0)).collect() };
+    let path = wide(dir.as_os_str());
+    let sddl = wide(format!("D:P({})", ENTRIES.join(")(")).as_ref());
+    let (mut sd, mut dacl, mut present, mut defaulted) = (null_mut(), null_mut(), 0, 0);
+    // SAFETY: NUL-terminated strings and out-parameters; `dacl` points into `sd`, which is freed after its last use.
+    unsafe {
+        if ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl.as_ptr(), SDDL_REVISION_1, &mut sd, null_mut())
+            == 0
+        {
+            return Err(std::io::Error::last_os_error());
+        }
+        let read = GetSecurityDescriptorDacl(sd, &mut present, &mut dacl, &mut defaulted) != 0;
+        // Without a list, Windows would give everyone full control.
+        let result = if read && present != 0 && !dacl.is_null() {
+            let what = DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION;
+            let no = null_mut();
+            match SetNamedSecurityInfoW(path.as_ptr(), SE_FILE_OBJECT, what, no, no, dacl, null_mut()) {
+                0 => Ok(()),
+                code => Err(std::io::Error::from_raw_os_error(code as i32)),
+            }
+        } else {
+            Err(std::io::Error::other("no access list to set"))
+        };
+        LocalFree(sd);
+        result
+    }
 }
 
 fn reset_contents(dir: &Path) -> std::io::Result<()> {
@@ -184,6 +209,7 @@ mod tests {
 
     /// Raasta secures its folder at every start and must still read its own files afterwards (state, config, engine).
     /// The first version left every file unreadable, so the second start fell back to first-run setup.
+    /// Whoever made the folder first may have given others access to it: that has to go too, or they keep it.
     #[test]
     fn data_dir_stays_readable_across_starts() {
         let dir = std::env::temp_dir().join(format!("raasta-acl-{}", std::process::id()));
@@ -191,13 +217,15 @@ mod tests {
         std::fs::create_dir_all(dir.join("engine").join("bin")).unwrap();
         std::fs::write(dir.join("state.toml"), "last_rank = \"x\"").unwrap();
         std::fs::write(dir.join("engine").join("bin").join("winws2.exe"), "engine").unwrap();
+        icacls(&dir, &["/grant", "*S-1-1-0:(OI)(CI)F", "/Q"]).unwrap();
         for start in 1..=2 {
             // Elevated (CI): the whole routine. Not elevated, `/setowner` is refused, so only the part that broke.
             if secure_data_dir(&dir).is_err() {
                 grant(&dir).unwrap();
                 reset_contents(&dir).unwrap();
             }
-            assert!(only_admins_write(&access(&dir).unwrap()), "start {start}");
+            let now = access(&dir).unwrap();
+            assert!(only_admins_write(&now), "start {start}: {now}");
             assert_eq!(
                 std::fs::read_to_string(dir.join("state.toml")).unwrap(),
                 "last_rank = \"x\"",
