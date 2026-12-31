@@ -40,9 +40,9 @@ it something anyone can use:
 
 Raasta doesn't hide your IP or your traffic. It isn't a VPN or a proxy: it only
 changes how your own connection's first packets look. It sends no data about you
-anywhere. It opens your test sites, and once a week it asks GitHub whether there is an
-update (you can turn that off). Sites
-that block you by IP address, or that are blocked in other ways, stay blocked.
+anywhere. It opens your test sites, and if one can't be reached, it looks up that site's
+address at Cloudflare (1.1.1.1). Once a week it asks GitHub whether there is an update
+(you can turn that off). Sites that block you by IP address, or that are blocked in other ways, stay blocked.
 
 ## What it needs from your PC
 
