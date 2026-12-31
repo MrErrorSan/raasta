@@ -13,6 +13,7 @@ instead. Expect a reply within a week.
 
 - Raasta's own code, its installer, and how it downloads, verifies and runs the engine
   files.
+- How it checks, downloads and installs its own updates (`crates/updater`).
 - Files Raasta reads its settings from (`%ProgramData%\Raasta\`).
 
 Bugs in zapret2 or WinDivert themselves belong upstream:

@@ -1,38 +1,45 @@
 // The data contract between Rust (src/view.rs) and the windows. Rust writes every string; the UI lays them out.
 
-// The giant button's looks (UI-SPEC "Button looks").
+// The giant button's looks (UI-SPEC "Button looks"). `busy` with no progress breathes on its border (Connecting).
 export enum Look { off, on, busy, busydis, dis }
 
-// A message's kind; `none` shows its buttons only (Not set up).
+// A panel's tone: `info` an accent icon on the card colour, `error` red on the error background, `none` secondary
+// (Not set up).
 export enum Kind { none, info, warning, error }
 
-// One message slot. `primary` is the accent button; each button sends its action to Rust. `link` expands `more`.
-// `step` 1–3 shows the first-start step list with that step current; 0 hides it.
-export struct Message {
+// The panel that replaces the round button where it can't do anything (driver notice, setup, Conflict, setup
+// errors, Not set up). An 88 px circle (an icon, or the progress ring while `ring`), a title, one sentence, and up to
+// two 136 px buttons (the first is the accent button); each button sends its action to Rust.
+export struct Panel {
     shown: bool,
-    kind: Kind,
+    icon: string,           // "shield", "warn" or "error"; unused while `ring`
+    tone: Kind,
+    ring: bool,             // the setup ring: Front.progress, or spinning when Front.indeterminate
     title: string,
     text: string,
     primary: string,
     primary-action: string,
-    primary-enabled: bool,
     secondary: string,
     secondary-action: string,
-    link: string,
-    more: string,
-    more-bold: string,  // when set, `more` + bold `more-bold` + `more-after` (the process name in Conflict)
-    more-after: string,
-    step: int,
+    // Conflict: the link "How to stop it yourself" ("Hide the steps" when open) expands to
+    // "In Task Manager, open Details, select **<howto-bold>** and press End task."
+    howto-bold: string,     // "" hides the link
 }
 
 export struct Front {
-    state: string,
-    line: string,
+    state: string,          // the state, 20 px semibold (the round-button layout)
+    line: string,           // one grey line under it; "" hides it
+    cancel: bool,           // a small × after the line cancels the search (action "cancel-search")
+    note: string,           // a grey link under the state, drawn with a › chevron; "" hides it
+    note-action: string,    // its action: "tests" (Preferences at the tiles) or "add-tests" (the add input open)
     look: Look,
-    label: string,
-    progress: float,        // 0..1; < 0 hides the bar
-    indeterminate: bool,
-    message: Message,
+    label: string,          // under the power glyph; "" draws the glyph alone (Searching)
+    progress: float,        // 0..1 on the button's arc or the panel ring; < 0 none
+    indeterminate: bool,    // the panel ring spins
+    panel: Panel,           // shown: replaces the round button, state, line and note
+    dock: bool,             // the three icon buttons (every state but the driver notice)
+    can-find: bool,         // Best method is enabled
+    find-due: bool,         // the reminder dot on Best method; its accessible name ends in ", recommended"
 }
 
 export struct Dialog {
@@ -53,8 +60,9 @@ export struct Using {
     pinned: bool,
 }
 
-// A test-site tile. `mark`: "dot" (filled, mark-tone), "hollow", "blocked" (red ✕), "checking", "idle".
-// The result is `text` in `text-tone`, then `ms` in `ms-tone`, then the Find link when `link`.
+// A test-site tile (D-g, D-m). `mark`: "dot" (filled, in mark-tone), "x" (red ✕), "checking" (accent ring), "idle".
+// `text` is one short line in text-tone that never wraps (elided with "…"); `hint` is the full sentence, shown in a
+// small popup while the line is hovered and used as its accessible description ("" for none).
 export struct Tile {
     name: string,
     domain: string,
@@ -62,16 +70,17 @@ export struct Tile {
     mark-tone: int,
     text: string,
     text-tone: int,
-    ms: string,
-    ms-tone: int,
-    link: bool,
+    hint: string,
 }
 
-// One row of Choose ▾, in rank order: passing rows first. `heading` is set on the first row of each group.
+// One row of Choose ▾. `heading` is set on the first row of each group ("" for none). `detail` is the grey line
+// ("Opens all 8", "Opens 6 of 8 · DeviantArt doesn't open", "" when untested); `ms` follows it in the speed tone
+// ("182 ms", or ""). The "No method" heading and the None row come after these rows in the UI itself.
 export struct MethodRow {
     heading: string,
     name: string,
     detail: string,
+    ms: string,
     tone: int,
     bars: int,
     pinned: bool,

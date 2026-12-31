@@ -4,7 +4,8 @@ use raasta_core::{rank, Engine, Outcome, Prober, RankResult, Strategy};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-const ROUNDS: usize = 2;
+/// Probe rounds per method and per health check: a site opens in 2 of 3 (D-j).
+pub const ROUNDS: usize = 3;
 
 pub struct Ranking<'a> {
     pub strategies: &'a [Strategy],
@@ -122,9 +123,9 @@ pub struct Health {
     pub no_internet: bool,
 }
 
-/// One health round: each site probed once, in parallel.
+/// One health check: `ROUNDS` rounds one after another, each in parallel across sites.
 pub fn health(prober: &dyn Prober, sites: &[String]) -> Health {
-    let outcomes = round(prober, sites);
+    let outcomes: Vec<_> = (0..ROUNDS).flat_map(|_| round(prober, sites)).collect();
     let no_internet = !outcomes.is_empty() && outcomes.iter().all(|(_, o)| *o == Outcome::Unreachable);
     Health { outcomes, no_internet }
 }
@@ -282,7 +283,7 @@ mod tests {
             ]
         );
         assert!(!results[0].pass && results[0].valid);
-        assert_eq!((results[1].through, results[1].total), (4, 4));
+        assert_eq!((results[1].through, results[1].total), (6, 6));
         assert!(results[1].pass);
         assert!(!results[2].valid);
     }
@@ -406,6 +407,7 @@ mod tests {
         let s = setup(&["google.com"]);
         let h = health(&s.prober, &sites(&["x.com", "google.com"]));
         assert!(!h.no_internet);
-        assert_eq!(h.outcomes, [("x.com".to_string(), B), ("google.com".to_string(), T)]);
+        let one = [("x.com".to_string(), B), ("google.com".to_string(), T)];
+        assert_eq!(h.outcomes, [one.clone(), one.clone(), one].concat());
     }
 }

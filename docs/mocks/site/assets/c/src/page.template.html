@@ -1,0 +1,377 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Open sites your ISP blocks by name, without a VPN | Raasta</title>
+<meta name="description" content="DeviantArt won't open on your internet? Raasta gets past blocks on a site's name with one button, on your own connection, without a VPN. Free, for Windows 10 and 11.">
+<link rel="icon" href="assets/raasta-logo.svg" type="image/svg+xml">
+<script>document.documentElement.classList.add('js');if(!matchMedia('(prefers-reduced-motion: reduce)').matches)document.documentElement.classList.add('move')</script>
+<style>
+/* Overpass descends from Highway Gothic, the lettering of road signs. This page is about a road and what is written along it. */
+@font-face{font-family:Overpass;src:url(assets/fonts/overpass.woff2) format("woff2");font-weight:100 900;font-display:swap}
+@font-face{font-family:Nastaliq;src:url(assets/fonts/nastaliq-raasta.woff2) format("woff2");font-display:swap}
+/* Every colour is a paint on the truck: marigold ground, crimson bodywork, turquoise and pink panels, the yellow name board */
+:root{--mari:#f5a71f;--crim:#c8324b;--deep:#45091a;--night:#33060f;--fer:#45bab3;--pink:#f4a9c0;--board:#ffcf33;--tint:#f8dde2;--side:max(24px,4.4vw);--bar:64px}
+*{box-sizing:border-box}
+html{scroll-padding-top:var(--bar);-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--mari);color:var(--deep);font:500 18px/1.5 Overpass,"Segoe UI",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,p,figure,ol,ul{margin:0;padding:0}ol,ul{list-style:none}
+h1,h2,h3{font-weight:800;letter-spacing:-.01em;line-height:1.06;text-wrap:balance}
+p{text-wrap:pretty}
+img{display:block;height:auto}
+a{color:inherit;text-underline-offset:.2em;text-decoration-thickness:1.5px}
+::selection{background:var(--crim);color:#fff}
+:focus-visible{outline:3px solid var(--deep);outline-offset:3px}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.skip{position:fixed;left:12px;top:-60px;z-index:20;background:var(--deep);color:#fff;padding:14px 18px 10px}
+.skip:focus{top:8px}
+
+/* Overpass sits high in its line, so buttons and rows get a little more room above */
+.btn{display:inline-block;border-radius:4px;background:var(--crim);color:#fff;font-weight:700;font-size:20px;line-height:1;padding:21px 26px 16px;text-decoration:none}
+.btn:hover{background:#ad2039}.btn:active{background:#96182f}
+
+header{position:sticky;top:0;z-index:10;height:var(--bar);background:var(--mari);padding:0 var(--side);display:flex;align-items:center;gap:30px;font-size:17px;font-weight:600}
+header a{text-decoration:none}header nav{display:flex;gap:28px;align-items:center;margin-left:auto}
+header nav a:not(.btn){padding:10px 0 6px}header nav a:not(.btn):hover{text-decoration:underline;text-decoration-thickness:1.5px}
+header .btn{font-size:17px;padding:13px 16px 9px}
+.to{display:grid;white-space:nowrap}.to span{grid-area:1/1}.to span+span,.telling .to span:first-child{visibility:hidden}.telling .to span+span{visibility:visible}
+.brand{display:flex;align-items:center;gap:11px;font-weight:800;font-size:21px;letter-spacing:-.01em}.brand span{padding-top:4px}
+
+/* The model. One --u is one metre; every layer knows its size and where the world's origin falls in it */
+.world,.world>*,.truck>*,.name{position:absolute;left:0;top:0}
+.world{width:0;height:0}
+.world .l{position:absolute;left:calc(var(--u)*var(--x)*-1);top:calc(var(--u)*var(--y)*-1);width:calc(var(--u)*var(--w));max-width:none}
+.name i{position:absolute;left:calc(var(--u)*var(--x)*-1);top:calc(var(--u)*var(--y)*-1);width:calc(var(--u)*var(--w));height:calc(var(--u)*var(--h));background-size:calc(var(--u)*var(--W)) auto;background-position:calc(var(--u)*var(--p)*-1) 0;background-repeat:no-repeat}
+.da i{background-image:url(assets/c/name-deviantart.webp)}.wi i{background-image:url(assets/c/name-wikipedia.webp)}
+.road{overflow:visible;width:var(--u);height:var(--u)}
+
+.fix{width:0;height:0}
+/* The wheels turn: a painted disc laid into the wheel's plane, with rim and cap standing still in front of it */
+.disc{position:absolute;left:calc(var(--u)*(var(--x) - .28));top:calc(var(--u)*(var(--y) - .28));width:calc(var(--u)*.56);height:calc(var(--u)*.56);background:url(assets/c/disc.webp) 0 0/100% 100%}
+.cap{position:absolute;left:calc(var(--u)*(var(--x) - var(--r)));top:calc(var(--u)*(var(--y) - var(--r)));width:calc(var(--u)*var(--r)*2);height:calc(var(--u)*var(--r)*2);background:url(assets/c/wheels.webp) calc(var(--u)*var(--p)*-1) 0/calc(var(--u)*var(--W)) auto no-repeat}
+
+.hero{position:relative;height:calc(100svh - var(--bar));min-height:600px;max-height:1050px;overflow:clip;--u:min(9.3vw,15.2svh)}
+.hero .world{left:calc(100% - var(--u)*2.35 - max(28px,5vw));top:calc(100% - var(--u)*1)}
+.words{position:relative;z-index:1;padding:max(32px,9svh) 0 0 var(--side);width:min(45.5vw,840px)}
+h1{font-size:clamp(34px,min(4.2vw,7.6svh),78px)}h1 span{display:block;text-wrap:balance}h1 span+span{margin-top:.28em}
+.words p{font-size:clamp(18px,1.6vw,24px);margin-top:1.3em;max-width:21em}
+.words .btn{margin-top:32px}.words .ver{font-size:17px;margin-top:14px}
+
+/* The story */
+.story{position:relative;overflow-anchor:none}
+.stage{display:none}
+.bare .says,.bare header{display:none}
+.stills{padding:40px var(--side) 0;display:grid;gap:88px}
+.stills h3{font-size:clamp(28px,3.2vw,48px);max-width:18em}.stills p{margin:12px 0 0;font-size:19px}
+.stills picture{display:block;margin:0 calc(-1*var(--side))}.stills img{width:100%}
+.move .stills{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);padding:0}.move .stills picture{display:none}
+.move .story{height:850svh}
+.move .stage{display:block;position:sticky;top:0;height:100svh;overflow:clip;--u:min(5.9vw,9.4svh)}
+.says{position:absolute;z-index:6;left:var(--side);right:var(--side);top:calc(var(--bar) + min(4svh,40px))}
+.says li{position:absolute;inset:0 0 auto}
+.says h3,.says p{opacity:0;visibility:hidden;transition:opacity .12s,visibility 0s .12s}
+.says .on{opacity:1;visibility:visible;transition:opacity .18s .06s,visibility 0s}
+.says h3{font-size:clamp(28px,min(3.1vw,5.2svh),58px);max-width:14.6em}
+.says p{font-size:clamp(18px,1.5vw,24px);margin-top:.55em;max-width:24em}
+.scene{position:absolute;inset:0}
+.scene .world{will-change:transform;transform-origin:0 0}
+.arm img{visibility:hidden}.arm .on{visibility:visible}
+.read{transform-origin:0 0;transform:var(--m);width:calc(var(--u)*2.6);height:calc(var(--u)*.8);color:#fff;display:flex;flex-direction:column;justify-content:center;align-items:center;line-height:1;white-space:nowrap}
+.read b{font-weight:700;font-size:calc(var(--u)*.325);letter-spacing:-.01em;padding-top:.2em}
+.read span{font-weight:700;font-size:calc(var(--u)*.255);color:var(--board);margin-top:.22em}
+.app{position:absolute;z-index:7;width:var(--aw);right:max(36px,5vw);bottom:max(28px,5svh);opacity:0;visibility:hidden;--aw:min(330px,40svh);filter:drop-shadow(0 18px 24px #45091a59) drop-shadow(0 2px 5px #45091a40)}
+.app img{width:100%;position:absolute;left:0;top:0;opacity:0}.app img:first-child{position:relative}
+.rip{position:absolute;left:50%;top:39.8%;width:47%;aspect-ratio:1;border-radius:50%;border:4px solid var(--crim);translate:-50% -50%;opacity:0}
+.ptr{position:absolute;z-index:9;left:50%;top:44%;width:9%;opacity:0}
+/* A browser window, as on Windows 11 */
+.web{position:absolute;z-index:7;right:max(36px,5vw);bottom:max(28px,6svh);width:min(42vw,68svh);background:#fff;color:#1f1f1f;opacity:0;visibility:hidden;border-radius:8px;overflow:hidden;box-shadow:0 0 0 1px #45091a40,0 24px 44px -10px #45091a80;transform-origin:50% 60%;font:400 14px/1 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif}
+.web svg{display:block;flex:none;fill:none;stroke:#474747;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.tabs{display:flex;align-items:flex-end;background:#e3dcde;height:40px;padding-left:8px}
+.tab{display:flex;align-items:center;gap:9px;width:min(200px,46%);height:33px;background:#fff;border-radius:8px 8px 0 0;padding:0 11px}.tab svg:last-child{margin-left:auto}
+.tabs>svg{align-self:center;margin-left:12px}.tabs .win{margin-left:auto;margin-right:14px}
+.addr{display:flex;align-items:center;gap:14px;padding:7px 12px}
+.addr b{font-weight:400;flex:1;background:#f1ecee;border-radius:15px;padding:8px 14px 9px}
+.pics{display:grid;gap:8px;padding:8px 12px 12px}.pics div{display:flex;gap:8px}.pics img{flex:var(--a) 1 0;min-width:0;width:0;aspect-ratio:var(--a)}
+
+/* Reflective tape, as on the truck's rails, where the road ends */
+.tape{height:34px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 34 34'%3E%3Cpath fill='%23b91d36' d='M0 0h34v34H0z'/%3E%3Cpath fill='%23fdf8ee' d='m0 17 17-17 17 17-17 17z'/%3E%3Cpath fill='%23118a53' d='m5.500 17 11.500-11.500L28.500 17 17 28.500z'/%3E%3Cpath fill='%23f7a81b' d='m11 17 6-6 6 6-6 6z'/%3E%3C/svg%3E") 50% 0/34px 34px repeat-x}
+
+h2{font-size:clamp(36px,4.6vw,76px)}
+/* Will it work? One large yes, two smaller noes */
+.fit{background:var(--tint);padding:0 var(--side) max(88px,11svh);overflow:clip}
+.pic{position:relative}.pic img{position:absolute;max-width:none;left:calc(50% - var(--u)*var(--cx));top:calc(-1*var(--u)*var(--cy));width:calc(var(--u)*var(--w))}
+.works{display:grid;grid-template-columns:minmax(0,40fr) minmax(0,60fr);align-items:center;gap:4vw;padding-top:max(48px,6svh)}
+.works .pic{--u:min(4.5vw,9svh);height:calc(var(--u)*8.7)}
+.works h3{font-size:clamp(24px,2.3vw,36px);margin-top:.9em}
+.fit p{margin-top:.6em;max-width:27em}
+.noes{display:grid;grid-template-columns:14fr 19.5fr;gap:4vw;margin-top:max(40px,5svh)}
+.noes .pic{--u:2.58vw;height:calc(var(--u)*8.2)}
+.noes h3{font-size:clamp(22px,1.7vw,27px);margin-top:20px}
+.unsure{font-size:clamp(20px,1.7vw,26px);font-weight:700}
+.fit .unsure{margin-top:64px;max-width:34em}
+
+/* It isn't a VPN */
+.own{position:relative;background:var(--deep);color:#fff;overflow:clip;height:max(660px,min(52vw,100svh));--u:min(8.2vw,14.5svh)}
+.own .world{left:calc(100% - var(--u)*2.95);top:calc(100% - var(--u)*1.05)}
+.own .t{position:relative;z-index:1;padding:max(60px,14svh) 0 0 var(--side);width:min(45vw,760px)}
+.own h2{font-size:clamp(42px,6vw,104px)}
+.own p{font-size:clamp(20px,1.75vw,28px);line-height:1.4;margin-top:1.1em;max-width:21em}
+.own .ur{font-size:clamp(13px,4vw,18px);color:#f3cfd8;white-space:nowrap}
+.ur [lang]{font:400 1.7em/2.3 Nastaliq,serif;vertical-align:-.12em;color:#fff;padding:0 .12em}
+
+/* Before you download */
+.ask{background:var(--tint);padding:110px var(--side) 120px;display:grid;grid-template-columns:minmax(0,4fr) minmax(0,8fr);column-gap:5vw}
+.ask>div{align-self:start;position:sticky;top:calc(var(--bar) + 60px)}
+.ask>div p{font-size:20px;margin-top:20px;max-width:18em}
+.ask li{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:48px;align-items:center;padding:44px 0}
+.ask li:first-child{padding-top:0}.ask li:last-child{padding-bottom:0}
+.ask h3{font-size:28px}.ask li p{margin-top:12px;max-width:25em}
+.dlg{font:14px/1.4 "Segoe UI",system-ui,sans-serif}
+.ss{position:relative;height:392px}
+.ss>div{position:absolute;width:340px;height:226px;background:#0067c0;color:#fff;padding:19px 22px;display:flex;flex-direction:column;gap:11px;box-shadow:0 14px 26px -10px #45091a80}
+.ss>div+div{right:0;top:166px}
+.ss strong{font-size:20px;font-weight:400;line-height:1.2}.ss u{text-underline-offset:2px}
+.row{margin-top:auto;display:flex;gap:10px;justify-content:flex-end}
+.ss .row span{border:2px solid #fff;padding:5px 16px}
+.ring{position:relative;display:inline-block;width:fit-content}
+.ring:after{content:"";position:absolute;inset:-10px -15px;border:4px solid var(--board);border-radius:50%}
+.uac{width:400px;max-width:100%;background:#fff;color:#1b1b1b;border-radius:8px;overflow:hidden;box-shadow:0 0 0 1px #0002,0 18px 34px -14px #45091a80}
+.uac i{display:block;font-style:normal;background:#ffd86b;padding:9px 20px;font-size:13px}
+.uac div{padding:15px 20px 20px}.uac strong{display:block;font-weight:600;font-size:19px;line-height:1.3;margin-bottom:13px}
+.uac .row{padding:16px 0 0;display:grid;grid-template-columns:1fr 1fr;gap:8px}.uac .row span{text-align:center;padding:8px;background:#fbfbfb;border:1px solid #ccc;border-radius:4px}
+.uac .row span:first-child{background:#0067c0;color:#fff;border-color:#0067c0}
+.drv{width:360px;max-width:100%;filter:drop-shadow(0 14px 18px #45091a40)}
+
+/* Download */
+.inst{background:var(--crim);color:#fff;padding:110px var(--side) 120px;display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:44px 6vw;align-items:start}
+.inst h2{grid-column:1/-1;font-size:clamp(42px,6.6vw,118px)}
+.inst :focus-visible{outline-color:#fff}
+.plank{justify-self:start;display:block;border-radius:4px;background:var(--board);color:var(--deep);text-decoration:none;font-weight:800;font-size:clamp(22px,2.5vw,38px);line-height:1;padding:1em 1.15em .8em}
+.plank:hover{background:#ffdb62}.plank:active{background:#f2bf1c}
+.inst p{max-width:32em}.inst p+p{margin-top:12px}.inst .v{font-weight:700;font-size:20px}
+
+.qs{background:var(--deep);color:#fff;padding:90px var(--side) 80px;display:grid;grid-template-columns:minmax(0,4fr) minmax(0,8fr);gap:40px 5vw}
+.qs h2{font-size:clamp(34px,3.6vw,56px)}
+.qs :focus-visible,footer :focus-visible{outline-color:var(--board)}
+details{border-bottom:1px solid #ffffff45}details:first-child{border-top:1px solid #ffffff45}
+summary{cursor:pointer;font-weight:700;font-size:21px;line-height:1.25;padding:20px 40px 15px 0;position:relative;list-style:none}
+summary::-webkit-details-marker{display:none}
+summary:after{content:"";position:absolute;right:6px;top:50%;width:11px;height:11px;border:solid var(--board);border-width:0 3px 3px 0;rotate:45deg;translate:0 -70%}
+[open]>summary:after{rotate:225deg;translate:0 -25%}
+summary:hover{color:var(--board)}
+details p{padding:0 40px 22px 0;max-width:38em}
+footer{background:var(--night);color:#f0d5db;padding:36px var(--side) 40px;font-size:16px}
+footer p{max-width:62em}footer p+p{margin-top:8px}
+
+/* Tall and narrow: the words above, the truck's face below, everything closer */
+@media(max-width:1020px){
+.ask{grid-template-columns:minmax(0,1fr);gap:50px}.ask>div{position:static}
+.ask li{grid-template-columns:minmax(0,1fr) minmax(0,400px)}
+}
+@media(max-width:820px),(max-aspect-ratio:1/1){
+:root{--bar:58px}
+header{gap:14px;font-size:16px}header nav{gap:16px}header .src{display:none}header .btn{font-size:16px;padding:12px 14px 8px}
+.hero{height:auto;max-height:none;min-height:0;padding-bottom:calc(var(--u)*5.75);--u:clamp(58px,18.6vw,132px)}
+.hero .world{left:calc(50% + var(--u)*.13);top:calc(100% - var(--u)*.85)}
+.words{width:auto;padding:28px var(--side) 0}.words p{margin-top:16px}.words .btn{margin-top:22px}.words .ver{font-size:16px;margin-top:12px}
+h1{font-size:clamp(31px,8.3vw,64px)}
+.move .stage{--u:min(14.2vw,7.4svh)}
+.says h3{font-size:clamp(31px,min(8vw,4.4svh),54px)}
+.app{right:50%;translate:50% 0;bottom:34px;--aw:min(282px,35svh)}
+.web{right:50%;translate:50% 0;width:min(100vw - 32px,46svh);bottom:auto;top:calc(var(--bar) + clamp(150px,20svh,220px))}
+.pics{padding:6px 8px 8px;gap:6px}.pics div{gap:6px}
+.fit{padding-bottom:72px}
+.works{display:block;padding-top:60px}.works .pic{--u:min(6.6vw,56px);margin:20px calc(-1*var(--side)) 0}
+.noes{grid-template-columns:minmax(0,1fr);gap:56px;margin-top:44px}.noes .pic{--u:min(4.9vw,46px);margin:0 calc(-1*var(--side))}
+.own{height:auto;padding-bottom:calc(var(--u)*6 + 32px);--u:clamp(54px,14.4vw,104px)}.own .t{width:auto;padding:72px var(--side) 0}
+.own .world{left:50%;top:calc(100% - var(--u)*.7)}
+.ask{padding:80px var(--side) 80px}
+.inst{grid-template-columns:minmax(0,1fr);padding:80px var(--side) 80px;gap:32px}
+.qs{grid-template-columns:minmax(0,1fr);padding:72px var(--side) 64px;gap:28px}
+}
+@media(max-width:700px){
+/* A phone has room for one link beside the button: the way past the story, while it is told */
+header .to{display:none}.telling header .to{display:grid}.telling .brand span{display:none}
+header{gap:12px}header nav{gap:12px}header .btn{white-space:nowrap}.telling header{font-size:15px}.telling header .btn{font-size:15px;padding-inline:11px}
+.ask li{grid-template-columns:minmax(0,1fr);gap:24px;padding:36px 0}
+.ss{height:432px}.ss>div{width:min(320px,88%)}.ss>div+div{top:200px}
+.tape{height:26px;background-size:26px 26px}
+}
+@media(max-width:379px){header{font-size:15px}header .btn{font-size:14.5px;padding-inline:10px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<a class="skip" href="#fit">Skip to: will it work?</a>
+<header>
+  <a class="brand" href="#top"><img src="assets/raasta-logo.svg" width="34" height="34" alt=""><span>Raasta</span></a>
+  <nav><a class="to" href="#fit"><span>Will it work?</span><span>Skip the story</span></a><a class="src" href="https://github.com/MrErrorSan/raasta">Source</a><a class="btn" href="#install">Download for Windows</a></nav>
+</header>
+<main id="top">
+<section class="hero">
+  <div class="words">
+    <h1><span>Your ISP stops a site by its name.</span> <span>Raasta gets it through without a VPN.</span></h1>
+    <p>A free Windows app with one Connect button, on your own connection.</p>
+    <a class="btn" href="#install">Download for Windows</a>
+    <p class="ver">You get version 0.0.1, a test release.</p>
+  </div>
+  <div class="world">{{one:hero:A model of a painted Pakistani truck. The name board over its cab reads deviantart.com.}}</div>
+</section>
+
+<section class="story" aria-labelledby="how">
+  <h2 class="vh" id="how">How it works</h2>
+  <div class="stage">
+    <ol class="says" aria-hidden="true">{{says}}</ol>
+    <div class="scene" aria-hidden="true">
+      <div class="world">
+        {{road}}
+        <div class="fix">{{layer:booth:0}}</div>
+        <div class="read fix"><b></b><span></span></div>
+        <div class="truck t1">{{truck}}{{wheels}}{{name:wikipedia:wi}}</div>
+        <div class="truck t2">{{truck}}{{wheels}}{{name:deviantart:da}}</div>
+        <div class="arm fix">{{arms}}</div>
+        <div class="fix" style="z-index:4">{{layer:rest:0}}</div>
+      </div>
+      <div class="app">
+        <img src="assets/app/main-off-light.webp" width="720" height="768" alt=""><img src="assets/app/main-connecting-light.webp" width="720" height="768" alt=""><img src="assets/app/main-connected-light.webp" width="720" height="768" alt=""><img src="assets/app/main-switching-light.webp" {{dim:switching}} alt="">
+        <div class="rip"></div>
+        <svg class="ptr" viewBox="0 0 24 34"><path d="M2 2v25l6-5.500 4.200 10 4.600-2-4.200-9.700H21z" fill="#fff" stroke="#1b1416" stroke-width="2" stroke-linejoin="round"/></svg>
+      </div>
+      <div class="web">
+        <div class="tabs"><div class="tab"><svg width="15" height="16" viewBox="0 0 15 16"><path d="M2.500 1h6.500l3.500 3.500V15h-10zM9 1v3.500h3.500"/></svg>DeviantArt<svg width="10" height="10" viewBox="0 0 10 10"><path d="m1.500 1.500 7 7m0-7-7 7"/></svg></div><svg width="12" height="12" viewBox="0 0 12 12"><path d="M6 1v10M1 6h10"/></svg><svg class="win" width="90" height="10" viewBox="0 0 90 10"><path d="M1 5h9M41 .8h8.400v8.400H41zM80.500.8l8.400 8.400m0-8.400-8.400 8.400"/></svg></div>
+        <div class="addr"><svg width="58" height="16" viewBox="0 0 58 16"><path d="M8 3 3 8l5 5M3 8h11"/><path stroke="#b3abad" d="m30 3 5 5-5 5m5-5H24"/><path d="M56 8a5.500 5.500 0 1 1-1.700-4M54.600 1v3.200h-3.200"/></svg><b>deviantart.com</b></div>
+        <div class="pics">{{pics}}</div>
+      </div>
+    </div>
+  </div>
+  <ol class="stills">{{stills}}</ol>
+</section>
+<div class="tape"></div>
+
+<section class="fit" id="fit" aria-labelledby="fith">
+  <div class="works">
+    <div><h2 id="fith">Will it work?</h2><h3>Yes, if the site is blocked by its name</h3><p>In the browser it often says “The connection was reset”. Tested on PTCL in Pakistan. Other providers may differ.</p></div>
+    {{pic:yes:8.6:The board on the truck reads devi ant art .com in pieces. The barrier is up and the booth's panel says Let through.}}
+  </div>
+  <ul class="noes">
+    <li>{{pic:closed:10:Concrete blocks close the road between the truck and the house marked deviantart.com.}}<h3>No, if its address is blocked</h3><p>The road itself is closed, whatever the name says. Raasta shows “No connection”.</p></li>
+    <li>{{pic:wrongway:10.500:A sign for deviantart.com points right and the truck has gone right. The house marked deviantart.com is on the other road.}}<h3>No, if your PC is sent a false address</h3><p>The sign points down the wrong road. Raasta shows “DNS block”.</p></li>
+  </ul>
+  <p class="unsure">Not sure? Try it. Raasta shows which one it is.</p>
+</section>
+
+<section class="own" aria-labelledby="ownh">
+  <div class="t">
+    <h2 id="ownh">It isn't a VPN</h2>
+    <p>Your IP address stays the same, and your provider can still see which sites you visit.</p>
+    <p class="ur">Raasta <span lang="ur" dir="rtl">راستہ</span> is Urdu for “the way through”.</p>
+  </div>
+  <div class="world">{{one:back:The back of the truck, painted with peacocks and a lake. راستہ is written across the tail board.}}</div>
+</section>
+
+<section class="ask" aria-labelledby="askh">
+  <div><h2 id="askh">Before you download</h2><p>Windows and Raasta will ask you 3 things. Here is what you'll see.</p></div>
+  <ol>
+    <li><div><h3>Windows warns about the setup</h3><p>It isn't code-signed yet. Click More info, then Run anyway.</p></div>
+      <div class="dlg ss" role="img" aria-label="Two Windows SmartScreen warnings. More info is circled in the first, Run anyway in the second.">
+        <div><strong>Windows protected your PC</strong><span>Microsoft Defender SmartScreen prevented an unrecognized app from starting. Running this app might put your PC at risk.</span><u class="ring">More info</u></div>
+        <div><strong>Windows protected your PC</strong><span>Microsoft Defender SmartScreen prevented an unrecognized app from starting.</span><span>App: Raasta-Setup-0.0.1.exe<br>Publisher: Unknown publisher</span><div class="row"><span class="ring">Run anyway</span><span>Don't run</span></div></div>
+      </div></li>
+    <li><div><h3>Windows asks for administrator rights</h3><p>Raasta always runs as administrator. Without that it can't change how your connection starts. Press Yes.</p></div>
+      <div class="dlg uac" role="img" aria-label="The Windows User Account Control prompt for Raasta-Setup-0.0.1.exe, publisher unknown."><i>User Account Control</i><div><strong>Do you want to allow this app from an unknown publisher to make changes to your device?</strong>Raasta-Setup-0.0.1.exe<br>Publisher: Unknown<div class="row"><span>Yes</span><span>No</span></div></div></div></li>
+    <li><div><h3>Raasta asks before it loads its driver</h3><p>It's called WinDivert, and some antivirus apps warn about it. Nothing changes until you press Continue.</p></div>
+      <img class="drv" src="assets/app/main-driver-light.webp" {{dim:driver}} alt="Raasta's window: Raasta needs a network driver. Buttons Continue and Not now."></li>
+  </ol>
+</section>
+
+<section class="inst" id="install" aria-labelledby="insth">
+  <h2 id="insth">Install Raasta</h2>
+  <a class="plank" href="https://github.com/MrErrorSan/raasta/releases/download/v0.0.1/Raasta-Setup-0.0.1.exe">Download for Windows</a>
+  <div><p class="v">You get version 0.0.1, a test release (7.5&nbsp;MB). For 64-bit Windows 10 (version 1809 or later) and Windows 11.</p>
+  <p>The pictures on this page show 0.0.2, which isn't out yet. In 0.0.1 the window looks older and the first setup takes 5 to 8 minutes.</p></div>
+</section>
+
+<section class="qs" aria-labelledby="qh">
+  <h2 id="qh">Questions</h2>
+  <div>
+    <details><summary>How does it work?</summary><p>Your browser says the site's name out loud when it starts a secure connection (this is called SNI). Some providers run a filter (DPI) that reads it and cuts the connection. Raasta runs zapret2, a free engine that changes how those first packets look. After that, your traffic goes as usual.</p></details>
+    <details><summary>What does it send about me?</summary><p>Nothing. It opens your test sites to check them, and from 0.0.2 it asks GitHub once a week whether there is an update. You can turn that off.</p></details>
+    <details><summary>What if I quit it?</summary><p>The bypass stops with it and your connection goes direct, as before. The same if it crashes.</p></details>
+    <details><summary>My antivirus removed a file</summary><p>Raasta shows which one. Restore it from quarantine, then press Retry.</p></details>
+    <details><summary>How do I remove it?</summary><p>Settings, Apps, Raasta, Uninstall. It removes the engine files and asks whether to delete your settings.</p></details>
+    <details><summary>Am I allowed to use it?</summary><p>That depends on the rules where you live and your provider's terms. Raasta can't tell you.</p></details>
+  </div>
+</section>
+</main>
+<footer>
+  <p>Free software under the <a href="https://github.com/MrErrorSan/raasta/blob/main/LICENSE">GPL</a>. Built on <a href="https://github.com/bol-van/zapret2">zapret2</a> and <a href="https://github.com/basil00/WinDivert">WinDivert</a>. <a href="https://github.com/MrErrorSan/raasta">Source code</a>.</p>
+  <p>Not affiliated with DeviantArt, Wikipedia, PTCL or Microsoft. Names belong to their owners. The truck was made for this page.</p>
+  <p>Paintings in the browser window: Royal Elephant Ramkali with a Mahout, Rooster, Green Parrot, Prince Mathu Singh of Jatoli on a Blue Horse, Vase with flower arrangement and A royal ram with a gold chain. The Cleveland Museum of Art, Open Access (CC0).</p>
+</footer>
+<script>
+(()=>{
+const root=document.documentElement;if(!root.classList.contains('move')){document.querySelectorAll('.stills img').forEach(i=>i.loading='eager');return}
+const $=(s,e=document)=>e.querySelector(s),$$=(s,e=document)=>[...e.querySelectorAll(s)];
+const story=$('.story'),stage=$('.stage'),scene=$('.scene'),world=$('.world',stage),t1=$('.t1'),t2=$('.t2'),arms=$$('.arm img',stage),armBox=$('.arm',stage),read=$('.read'),says=$$('.says li'),app=$('.app'),shots=$$('.app img'),rip=$('.rip'),ptr=$('.ptr'),web=$('.web'),letters=$$('.da i',t2),word=$('b',read),verdict=$('span',read);
+const Z=[{{z}}],SPLITS={{splits}},SPIN='{{spin}}';
+const clamp=(x,a=0,b=1)=>x<a?a:x>b?b:x,part=(s,a,b)=>clamp((s-a)/(b-a)),mix=(a,b,t)=>a+(b-a)*t;
+const out=t=>1-(1-t)**2,inn=t=>t*t,io=t=>t<.5?2*t*t:1-(2-2*t)**2/2;
+// How much of the scroll each step gets. In every step the last quarter is rest
+const LEN=[1,1.05,.95,1,1,1.4],N=LEN.length,SUM=LEN.reduce((a,b)=>a+b),MOVE=.76;
+let W,H,u,tall,cams;
+const FAR=27,NEXT=54;
+const size=()=>{W=stage.clientWidth;H=stage.clientHeight;tall=W<=820||W<=H;const p=document.createElement('div');p.style.cssText='position:absolute;width:calc(var(--u)*100)';stage.append(p);u=p.getBoundingClientRect().width/100;p.remove();
+  // where the barrier stands in the window, and how close we are. far(): the same, z metres down the road
+  const far=(x,y,s,z)=>[x*W-Z[0]*z*u*s,y*H-Z[1]*z*u*s,s];
+  const g=[Math.max(.535*W,4.9*u*.77-9),.725*H,.77],low=H<720,app=low?[g[0],.60*H,.77]:[g[0],.54*H,.77];
+  cams=tall?[g,g,app,g,far(.52,.925,.86,FAR),far(.6,low?.665:.592,low?.68:.75,NEXT)]
+           :[[.515*W,.785*H,1],[.515*W,.785*H,1],[.40*W,.785*H,1],[.56*W,.785*H,1],far(.31,.80,1.06,FAR),far(.40,.785,1,NEXT)]};
+const show=(el,o,sc=1)=>{el.style.opacity=o;el.style.visibility=o>0?'visible':'hidden';el.style.scale=sc};
+const put=(el,z,d=0)=>{const on=z>-26&&z<d+45;el.style.visibility=on?'visible':'hidden';if(!on)return;el.style.transform=`translate(${Z[0]*z*u}px,${Z[1]*z*u}px)`;el.style.zIndex=z<d-3?1:3;for(const w of el.discs)w.style.transform=`${SPIN} rotate(${-z/.5}rad)`};
+t1.discs=$$('.disc',t1);t2.discs=$$('.disc',t2);
+let was='';const split=(v,q=0)=>{const n=v+'/'+q;if(n===was)return;was=n;letters.forEach((l,i)=>{const[x,y,r]=SPLITS[q][i];l.style.transform=v?`translate(${x*v*u}px,${y*v*u}px) rotate(${r*v}deg)`:''})};
+const STOP=-4.75,UNDER=-1.15;
+// Words change when the thing they describe happens: [moment, which heading, is its second line there yet]
+const WORDS=[[0,0,0],[.6,0,1],[1.68,1,0],[1.76,1,1],[2.12,2,0],[2.84,2,1],[3.14,3,0],[3.6,3,1],[4.62,4,1],[5.05,5,0],[5.42,5,1]];
+// The whole picture for a moment t: 0 to 1 is the first step, 1 to 2 the second, and so on. Nothing here depends on time
+const draw=t=>{
+  const k=clamp(Math.ceil(t-1e-6)-1,0,N-1),s=clamp(t-k);
+  let z1=60,z2=-60,d=0,arm=0,name='',say='',sp=0,q=0,c=cams[k],a=0,img=0,w=0;
+  const cam=(from,p)=>c=cams[from].map((v,i)=>mix(v,cams[k][i],p));
+  if(k===0){z1=s<.5?mix(-17,STOP,out(part(s,0,.42))):mix(STOP,UNDER,io(part(s,.72,1)));if(s>.44)name='wikipedia.org';if(s>.54)say='Let through';arm=io(part(s,.56,.76))}
+  if(k===1){z1=mix(UNDER,26,inn(part(s,0,.4)));arm=1-io(part(s,.2,.38));z2=mix(-19,STOP,out(part(s,.26,.66)));if(s<.12){name='wikipedia.org';say='Let through'}if(s>.67)name='deviantart.com';if(s>.75)say='Stopped'}
+  if(k===2){z2=STOP;name='deviantart.com';say='Stopped';cam(1,io(part(s,tall?.12:0,.28)));a=io(part(s,.13,.25));img=s<.6?0:s<.84?1:2}
+  if(k===3){cam(2,io(part(s,.02,.3)));a=1-part(s,0,.12);img=2;sp=io(part(s,.14,.4));z2=mix(STOP,UNDER,io(part(s,.74,1)));if(s<.14){name='deviantart.com';say='Stopped'}if(s>.46)name='devi ant art .com';if(s>.58)say='Let through';arm=io(part(s,.6,.78))}
+  if(k===4){const p=io(part(s,0,.6));cam(3,p);z2=mix(UNDER,FAR,p);sp=1-io(part(s,.42,.58));arm=1-io(part(s,.22,.34));w=io(part(s,.6,.72))}
+  if(k===5){d=NEXT;q=1;const p=io(part(s,.03,.38));cam(4,p);z2=s<.5?mix(FAR,NEXT+STOP,p):NEXT+mix(STOP,UNDER,io(part(s,.86,1)));w=1-part(s,0,.06);a=io(part(s,.34,.42));img=s<.44?2:s<.8?3:2;sp=io(part(s,.52,.66));if(s>.38)name='deviantart.com';if(s>.41)say='Stopped';if(s>.52){name='';say=''}if(s>.68)name='de viant art.c om';if(s>.76)say='Let through';arm=io(part(s,.77,.9))}
+  world.style.transform=`translate(${c[0]}px,${c[1]}px) scale(${c[2]})`;
+  put(t1,z1);put(t2,z2,d);split(sp,q);
+  if(place!==d*u){place=d*u;fixed.forEach(x=>x.style.transform=`translate(${Z[0]*d*u}px,${Z[1]*d*u}px)`+(x===read?' var(--m)':''))}
+  const f=Math.round(arm*(arms.length-1));arms.forEach((im,i)=>im.classList.toggle('on',i===f));armBox.style.zIndex=2;
+  if(word.textContent!==name)word.textContent=name;if(verdict.textContent!==say)verdict.textContent=say;
+  show(app,a,mix(.95,1,a));shots.forEach((im,i)=>im.style.opacity=i===0?1:i===img?1:0);
+  // the pointer comes first, then the ripple, then what it does
+  const press=k===2?s:0,go=io(part(press,.26,.5)),leave=part(press,.66,.76);
+  ptr.style.opacity=press>.26?part(press,.26,.31)*(1-leave):0;ptr.style.transform=`translate(${mix(260,0,go)}%,${mix(230,0,go)}%) scale(${press>.52&&press<.58?.86:1})`;
+  const r=part(press,.55,.72);rip.style.opacity=r>0&&r<1?1-r:0;rip.style.scale=mix(.45,1.3,out(r));
+  show(web,w,mix(.96,1,w));
+  let h=WORDS[0];for(const x of WORDS)if(t>=x[0]-1e-6)h=x;says.forEach((x,i)=>{x.firstChild.classList.toggle('on',i===h[1]);x.lastChild.classList.toggle('on',i===h[1]&&!!h[2])});
+};
+let place=0,now=0,goal=0,prev=0,raf=0;
+const fixed=$$('.fix',stage);
+// The scroll position decides the moment. The story starts when its picture fills half the window
+const target=()=>{const r=story.getBoundingClientRect(),room=r.height-innerHeight,lead=innerHeight*.5;let y=-r.top;root.classList.toggle('telling',r.top<innerHeight*.5&&r.bottom>innerHeight*.9);
+  let from=0;for(let k=0;k<N;k++){const len=room*LEN[k]/SUM,a=k?from:-lead,p=(y-a)/(from+len-a);if(p<1||k===N-1)return k+clamp(p/MOVE);from+=len}};
+// and the picture follows it within a fraction of a second
+const tick=ts=>{raf=0;const dt=clamp((ts-prev)/1000||0,0,.05);prev=ts;const gap=goal-now;now=Math.abs(gap)<.002?goal:now+gap*(1-Math.exp(-dt/.11));draw(now);if(now!==goal)raf=requestAnimationFrame(tick)};
+const look=()=>{goal=target();if(!raf&&now!==goal){prev=performance.now();raf=requestAnimationFrame(tick)}};
+size();draw(0);
+// For making the still pictures: #still=3 shows the end of that step, without words, and does nothing else
+const still=+(location.hash.match(/still=([\d.]+)/)||[])[1];if(still){story.style.height='100svh';draw(still);if(location.hash.includes('bare'))document.body.classList.add('bare');return}
+now=goal=target();draw(now);addEventListener('scroll',look,{passive:true});addEventListener('resize',()=>{size();was='';place=-1;draw(now);look()});
+window.moment=t=>t==null?now:draw(t);
+})();
+</script>
+</body>
+</html>

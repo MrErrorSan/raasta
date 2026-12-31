@@ -6,6 +6,9 @@ pub mod config;
 pub mod domains;
 pub mod rank;
 pub mod state;
+pub mod verdict;
+
+pub use verdict::{opens, verdicts, Verdict};
 
 use serde::{Deserialize, Serialize};
 use std::io;

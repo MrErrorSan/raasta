@@ -1,0 +1,6 @@
+<!doctype html><meta charset="utf-8"><title>Raasta road model renderer</title>
+<style>@font-face{font-family:Overpass;src:url(../../fonts/overpass.woff2);font-weight:100 900}</style>
+<script src="tracer.js"></script><script src="mesh.js"></script><script src="scene.js"></script>
+<script>
+window.run=async job=>{try{await document.fonts.load('700 100px Overpass');const c=await window.jobs[job.kind](job);window.out=c.toDataURL('image/'+(job.type||'webp'),job.q||.9);return 'ok'}catch(e){return 'ERR '+(e.stack||e)}};
+</script>

@@ -1,0 +1,6 @@
+<!doctype html><meta charset="utf-8"><title>Raasta truck renderer</title>
+<script src="tracer.js"></script><script src="mesh.js"></script><script src="paint.js"></script><script src="scene.js"></script>
+<script>
+// ?job=... is read by render.mjs. Opening this file by hand draws a quick preview.
+window.run=async job=>{try{const c=await window.jobs[job.kind](job);window.out=c.toDataURL('image/'+(job.type||'png'),job.q||.9);return 'ok'}catch(e){return 'ERR '+(e.stack||e)}};
+</script>

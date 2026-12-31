@@ -6,10 +6,11 @@
 
 <p align="center">
   One-click access to sites your ISP blocks by name, from the Windows tray.<br>
-  <em>Raasta</em> (راستہ) is Urdu for "the way through".
+  <em>Raasta</em> (راستہ) is Urdu for "the way through".<br>
+  <a href="https://mrerrorsan.github.io/raasta/">Website</a>
 </p>
 
-> **Status: in development.** No release yet. The first test build will be 0.0.1. The
+> **Status: in development.** 0.0.1 was the first test build; 0.0.2 adds automatic updates. The
 > design is final: see [the spec](docs/superpowers/specs/2026-12-13-raasta-tray.md) and
 > [the approved UI](docs/superpowers/specs/ui/UI-SPEC.md).
 
@@ -30,14 +31,18 @@ it something anyone can use:
   switch to "Only these sites".
 - **Light.** It aims for about 30 MB in the tray, with no browser engine inside. The
   zapret2 engine runs as its own small process next to it.
+- **Keeps itself up to date.** It downloads a new version quietly and installs it the next
+  time it starts. If that version doesn't start, the old one comes back.
 - **Leaves nothing behind.** If you quit Raasta, or it crashes or gets ended, the bypass
   stops with it and your traffic goes direct.
 
 ## What it isn't
 
-Raasta doesn't hide your IP or your traffic. It isn't a VPN or a proxy, and it sends
-nothing anywhere: it only changes how your own connection's first packets look. Sites
-that block you by IP address, or that are blocked in other ways, stay blocked.
+Raasta doesn't hide your IP or your traffic. It isn't a VPN or a proxy: it only
+changes how your own connection's first packets look. It sends no data about you
+anywhere. It opens your test sites, and if one can't be reached, it looks up that site's
+address at Cloudflare (1.1.1.1). Once a week it asks GitHub whether there is an update
+(you can turn that off). Sites that block you by IP address, or that are blocked in other ways, stay blocked.
 
 ## What it needs from your PC
 
@@ -52,10 +57,21 @@ that block you by IP address, or that are blocked in other ways, stay blocked.
 
 ## Install
 
-Releases will be on the [Releases page](https://github.com/MrErrorSan/raasta/releases)
-as `Raasta-Setup-<version>.exe`, with `SHA256SUMS.txt`. Run the setup and open Raasta
+Paste this into PowerShell. It downloads the newest setup, checks it and starts it (for now
+that is a test release); Windows asks for permission first:
+
+```powershell
+irm https://raw.githubusercontent.com/MrErrorSan/raasta/main/install.ps1 | iex
+```
+
+Prefer to download it yourself? Releases are on the
+[Releases page](https://github.com/MrErrorSan/raasta/releases) as
+`Raasta-Setup-<version>.exe`, with `SHA256SUMS.txt`. Run the setup and open Raasta
 from the Start menu. A winget package (`winget install MrErrorSan.Raasta`) will follow
 from 0.0.2.
+
+Raasta then updates itself, from **Preferences › General**. Version 0.0.1 can't do that yet, so
+run the setup of a newer version over it once.
 
 To remove it, uninstall Raasta from Settings > Apps. The uninstaller stops Raasta,
 removes "Start with Windows" and the engine files, and asks whether to delete your

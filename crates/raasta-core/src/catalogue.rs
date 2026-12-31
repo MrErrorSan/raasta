@@ -231,7 +231,11 @@ args = ["--wf-tcp-out={game_tcp}", "--lua-init=@{lua}/zapret-lib.lua"]
     }
 
     #[test]
-    fn ptcl_group_has_exactly_the_five_spec_methods() {
+    fn ptcl_group_comes_first_with_exactly_the_five_spec_methods() {
+        // QS2: the quick start tries methods in catalogue order.
+        let groups: Vec<String> = shipped().into_iter().take(6).map(|s| s.group).collect();
+        assert_eq!(groups[..5], ["PTCL"; 5]);
+        assert_ne!(groups[5], "PTCL");
         let base = "--wf-tcp-out=80,443 --wf-tcp-in=80,443 --wf-tcp-empty=0 --lua-init=@{lua}/zapret-lib.lua \
                     --lua-init=@{lua}/zapret-antidpi.lua --filter-tcp=80,443 --payload=tls_client_hello";
         let paths = Paths::under(&engine());

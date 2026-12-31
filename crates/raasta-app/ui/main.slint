@@ -1,9 +1,10 @@
-// The main window (UI-SPEC "Main window"): a fixed 360×520 (compact 360×420) window with its own title bar, the
-// giant round button at a fixed position, the state, one line, an optional thin bar, and one message slot.
+// The main window (UI-SPEC "Main window", D-f): 360 wide, its height fitted to the content (at most 520, 420
+// compact). Two layouts: the round button with the state and an optional grey line or grey link; or a panel where
+// the button can't do anything. Both end with the dock of three icon buttons (D-k). No bubbles.
 import { Palette } from "std-widgets.slint";
 import { Theme, Icons, Icon, Logo } from "theme.slint";
-import { Look, Front, Dialog } from "types.slint";
-import { InfoBar, DialogOverlay, FocusRing } from "controls.slint";
+import { Look, Kind, Front, Dialog } from "types.slint";
+import { DialogOverlay, FocusRing, IconButton, NoteLink, Btn } from "controls.slint";
 
 component Caption inherits Rectangle {
     in property <string> icon;
@@ -24,32 +25,57 @@ component Caption inherits Rectangle {
     ta := TouchArea { clicked => { root.clicked(); } }
 }
 
+// An accent arc on a ring of `band` width, clockwise from `from` (in turns) for `part` of a turn. The 100-unit box
+// keeps the path independent of the ring's size.
+component Arc inherits Path {
+    in property <float> from;
+    in property <float> part;
+    in property <length> band: 3px;
+    property <float> r: 50 - 50 * (root.band / root.width);
+    property <angle> a0: root.from * 360deg;
+    property <angle> a1: (root.from + clamp(root.part, 0, 0.9999)) * 360deg;
+    viewbox-x: 0;
+    viewbox-y: 0;
+    viewbox-width: 100;
+    viewbox-height: 100;
+    fill: transparent;
+    stroke: Theme.accent;
+    stroke-width: root.band;
+    stroke-line-cap: butt;
+    accessible-role: none;
+    commands: "M " + (50 + root.r * Math.sin(root.a0)) + " " + (50 - root.r * Math.cos(root.a0))
+        + " A " + root.r + " " + root.r + " 0 " + (root.part > 0.5 ? "1" : "0") + " 1 "
+        + (50 + root.r * Math.sin(root.a1)) + " " + (50 - root.r * Math.cos(root.a1));
+}
+
 component BigButton inherits Rectangle {
     in property <Look> look;
-    in property <string> label;
+    in property <string> label;   // "" draws the glyph alone (Searching)
+    in property <string> name;    // the accessible name when there's no label
     in property <bool> compact;
-    // 0..1 when the busy work has a known fraction; below 0 for a plain ring.
+    // 0..1 when the busy work has a known fraction; below 0 for none.
     in property <float> progress: -1;
     callback clicked;
     property <bool> on: root.look == Look.on;
     property <bool> busy: root.look == Look.busy || root.look == Look.busydis;
     property <bool> enabled: root.look == Look.off || root.look == Look.on || root.look == Look.busy;
-    // busydis keeps the ring but draws glyph and label disabled, so it doesn't look clickable.
-    property <brush> fg: root.on ? Theme.on-accent : root.look == Look.busy ? Theme.accent : root.enabled ? Theme.text-secondary : Theme.text-disabled;
+    // busydis keeps the ring but draws the glyph disabled, so it doesn't look clickable (UI-SPEC, audit 2026-12-13).
+    property <color> fg: root.on ? Theme.on-accent : root.look == Look.busy ? Theme.accent : root.enabled ? Theme.text-secondary : Theme.text-disabled;
     property <bool> arc: root.busy && root.progress >= 0;
-    // The progress arc, in a 100-unit box: clockwise from the top, on the ring's centre line.
-    property <float> r: 50 - 150 / (root.width / 1px);
-    property <angle> sweep: clamp(root.progress, 0, 0.9999) * 360deg;
+    // Connecting: the border breathes between the accent and a quarter of it, 1.6 s a cycle (no bar, D-f). The tick
+    // is read only in this state, so nothing redraws otherwise.
+    property <bool> breathe: root.look == Look.busy && !root.arc;
     forward-focus: fs;
     width: root.compact ? 124px : 168px;
     height: self.width;
     border-radius: self.width / 2;
     border-width: root.busy ? 3px : root.on ? 0px : 1px;
-    border-color: root.busy && !root.arc ? Theme.accent : Theme.control-stroke;
+    border-color: root.breathe ? Theme.accent.transparentize(0.375 * (1 - Math.cos(Math.mod(animation-tick() / 1600ms, 1) * 360deg)))
+        : root.busy && !root.arc ? Theme.accent : Theme.control-stroke;
     background: root.on ? (ta.has-hover ? Theme.accent.brighter(6%) : Theme.accent)
               : ta.has-hover && root.enabled && !root.busy ? Theme.card-bg-secondary : Theme.card-bg;
     accessible-role: button;
-    accessible-label: root.label;
+    accessible-label: root.label != "" ? root.label : root.name;
     accessible-enabled: root.enabled;
     accessible-action-default => { if root.enabled { root.clicked(); } }
     ta := TouchArea {
@@ -65,16 +91,10 @@ component BigButton inherits Rectangle {
             reject
         }
     }
-    if root.arc && root.progress > 0: Path {
+    if root.arc && root.progress > 0: Arc {
         width: root.width;
         height: root.height;
-        viewbox-width: 100;
-        viewbox-height: 100;
-        stroke: Theme.accent;
-        stroke-width: 3px;
-        stroke-line-cap: butt;
-        commands: "M 50 " + (50 - root.r) + " A " + root.r + " " + root.r + " 0 " + (root.progress > 0.5 ? "1" : "0") + " 1 "
-            + (50 + root.r * Math.sin(root.sweep)) + " " + (50 - root.r * Math.cos(root.sweep));
+        part: root.progress;
     }
     VerticalLayout {
         alignment: center;
@@ -88,7 +108,7 @@ component BigButton inherits Rectangle {
                 stroke: root.fg;
             }
         }
-        Text {
+        if root.label != "": Text {
             text: root.label;
             font-size: root.compact ? 13px : 14px;
             font-weight: 600;
@@ -106,24 +126,154 @@ component BigButton inherits Rectangle {
     }
 }
 
-// A thin bar: `progress` 0..1, or a sliding segment when `indeterminate`.
-component ThinBar inherits Rectangle {
-    in property <float> progress;
-    in property <bool> indeterminate;
-    width: 200px;
-    height: 3px;
-    clip: true;
-    Rectangle {
-        y: 1px;
-        height: 1px;
-        background: Theme.text-secondary;
-        opacity: 0.5;
+// The panel's 88 px circle: an icon in the panel's tone.
+component PanelIcon inherits Rectangle {
+    in property <string> icon;
+    in property <Kind> tone;
+    property <bool> filled: root.tone == Kind.error || root.tone == Kind.warning;
+    width: 88px;
+    height: 88px;
+    border-radius: 44px;
+    background: root.tone == Kind.error ? Theme.error-bg : root.tone == Kind.warning ? Theme.warning-bg : Theme.card-bg;
+    border-width: root.filled ? 0px : 1px;
+    border-color: Theme.control-stroke;
+    accessible-role: none;
+    Icon {
+        commands: root.icon == "shield" ? Icons.shield : root.icon == "warn" ? Icons.warn : root.icon == "error" ? Icons.error : Icons.info;
+        size: 32px;
+        weight: 1.4;
+        stroke: root.tone == Kind.error ? Theme.error-fg : root.tone == Kind.warning ? Theme.warning-fg
+            : root.tone == Kind.none ? Theme.text-secondary : Theme.accent;
     }
-    Rectangle {
-        x: root.indeterminate ? (Math.mod(animation-tick() / 1600ms, 1) * 1.3 - 0.3) * root.width : 0px;
-        width: root.indeterminate ? root.width * 0.3 : root.width * clamp(root.progress, 0, 1);
-        border-radius: 1.5px;
-        background: Theme.accent;
+}
+
+// The setup ring: progress on the arc, or a quarter arc spinning (1.2 s a turn) while the amount isn't known.
+component Ring inherits Rectangle {
+    in property <float> progress;
+    in property <bool> spin;
+    width: 88px;
+    height: 88px;
+    border-radius: 44px;
+    border-width: 3px;
+    border-color: Theme.control-stroke;
+    accessible-role: progress-indicator;
+    accessible-value-minimum: 0;
+    accessible-value-maximum: 1;
+    accessible-value: root.spin ? 0 : max(0, root.progress);
+    if root.spin: Arc {
+        width: root.width;
+        height: root.height;
+        from: Math.mod(animation-tick() / 1200ms, 1);
+        part: 0.25;
+    }
+    if !root.spin && root.progress > 0: Arc {
+        width: root.width;
+        height: root.height;
+        part: root.progress;
+    }
+}
+
+// One dock button: a 20 px icon over a 12 px caption. `active` looks pressed (Preferences while it's open).
+component DockButton inherits Rectangle {
+    in property <string> icon;
+    in property <string> caption;
+    in property <string> label;
+    in property <bool> enabled: true;
+    in property <bool> active;
+    in property <bool> dot;
+    callback clicked;
+    property <color> ink: !root.enabled ? Theme.text-disabled : ta.has-hover || root.active ? Theme.text : Theme.text-secondary;
+    forward-focus: fs;
+    width: max(76px, lay.preferred-width);
+    height: lay.preferred-height;
+    border-radius: 6px;
+    background: !root.enabled ? transparent : root.active || ta.pressed ? Theme.subtle-pressed : ta.has-hover ? Theme.subtle-hover : transparent;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
+    lay := VerticalLayout {
+        padding-top: 6px;
+        padding-bottom: 5px;
+        padding-left: 8px;
+        padding-right: 8px;
+        spacing: 3px;
+        HorizontalLayout {
+            alignment: center;
+            Rectangle {
+                width: 30px;
+                height: 24px;
+                Icon {
+                    commands: root.icon;
+                    stroke: root.ink;
+                }
+                // The reminder (QS6): an accent dot ringed in the window colour, top right of the icon.
+                if root.dot: Rectangle {
+                    x: parent.width - 10px;
+                    y: -4px;
+                    width: 12px;
+                    height: 12px;
+                    border-radius: 6px;
+                    border-width: 2px;
+                    border-color: Theme.window-bg;
+                    background: Theme.accent;
+                }
+            }
+        }
+        Text {
+            text: root.caption;
+            font-size: Theme.t12;
+            color: root.ink;
+            horizontal-alignment: center;
+            accessible-role: none;
+        }
+    }
+    ta := TouchArea {
+        enabled: root.enabled;
+        clicked => { root.clicked(); }
+    }
+    fs := FocusScope {
+        x: 0;
+        width: 0;
+        enabled: root.enabled;
+        key-pressed(e) => {
+            if e.text == Key.Space || e.text == Key.Return { root.clicked(); return accept; }
+            reject
+        }
+    }
+    if fs.has-focus: FocusRing { border-radius: root.border-radius; }
+}
+
+// The dock (D-k): Best method, Test sites, Preferences.
+component Dock inherits HorizontalLayout {
+    in property <Front> front;
+    in property <bool> compact;
+    in property <bool> prefs-open;
+    callback action(string);
+    property <bool> due: root.front.find-due && root.front.can-find;
+    alignment: center;
+    spacing: 16px;
+    padding-top: root.compact ? 14px : 24px;
+    DockButton {
+        icon: Icons.rank;
+        caption: "Best method";
+        label: root.due ? "Find the best method, recommended" : "Find the best method";
+        enabled: root.front.can-find;
+        dot: root.due;
+        clicked => { root.action("find"); }
+    }
+    DockButton {
+        icon: Icons.globe;
+        caption: "Test sites";
+        label: "Test sites";
+        clicked => { root.action("tests"); }
+    }
+    DockButton {
+        icon: Icons.gear;
+        caption: "Preferences";
+        label: "Preferences";
+        active: root.prefs-open;
+        clicked => { root.action("prefs"); }
     }
 }
 
@@ -131,38 +281,56 @@ export component MainWindow inherits Window {
     in property <int> forced-scheme: 0;    // 0 = follow Windows, 1 = dark, 2 = light (developer flags)
     in property <bool> compact;
     in property <float> scale: 1;
+    in property <bool> system-accent;
     in property <Front> front;
+    in property <bool> prefs-open;
     in-out property <Dialog> dialog;
     callback button-pressed();
-    callback action(string);              // a message button: its action id
+    callback action(string);              // a button or link: its action id
     callback dialog-result(string, bool); // the dialog's action, confirmed
-    callback open-preferences();
     callback minimize();
     callback close-window();
     callback drag();
+    callback fit-changed(length);         // the fitted height changed; Rust keeps the bottom edge where it was
+
+    // The content's height, capped at 520 (420 compact) (QS10); the cap while a dialog is open, so it isn't clipped.
+    // Out so Rust can read the first value too.
+    out property <length> fit: root.dialog.shown ? (root.compact ? 420px : 520px)
+        : min(root.compact ? 420px : 520px, body.preferred-height);
+    changed fit => { root.fit-changed(self.fit); }
+    // Conflict: the Task Manager steps are open.
+    property <bool> howto;
+    changed front => {
+        if root.front.panel.howto-bold == "" { root.howto = false; }
+    }
 
     changed forced-scheme => {
         if root.forced-scheme == 1 { Palette.color-scheme = ColorScheme.dark; }
         else if root.forced-scheme == 2 { Palette.color-scheme = ColorScheme.light; }
     }
-    init => { Theme.scale = root.scale; }
+    init => {
+        Theme.scale = root.scale;
+        Theme.system-accent = root.system-accent;
+    }
     changed scale => { Theme.scale = root.scale; }
+    changed system-accent => { Theme.system-accent = root.system-accent; }
 
     title: "Raasta";
     icon: @image-url("logo-32.png");
     no-frame: true;
     preferred-width: 360px;
-    preferred-height: root.compact ? 420px : 520px;
     min-width: 360px;
     max-width: 360px;
-    min-height: root.compact ? 420px : 520px;
-    max-height: root.compact ? 420px : 520px;
+    preferred-height: root.fit;
+    min-height: root.fit;
+    max-height: root.fit;
     background: Theme.window-bg;
     default-font-family: "Segoe UI Variable Text";
     default-font-size: 14px;
 
-    VerticalLayout {
-        // Title bar: logo, "Raasta", ≡, minimize, close. Dragging the empty part moves the window.
+    body := VerticalLayout {
+        alignment: start;
+        // Title bar: logo, "Raasta", minimize, close. Dragging the empty part moves the window.
         Rectangle {
             height: 40px;
             TouchArea {
@@ -187,24 +355,6 @@ export component MainWindow inherits Window {
                 }
                 HorizontalLayout {
                     spacing: 0px;
-                    padding-right: 2px;
-                    VerticalLayout {
-                        alignment: center;
-                        Rectangle {
-                            width: 40px;
-                            height: 32px;
-                            border-radius: 4px;
-                            background: menu.pressed ? Theme.subtle-pressed : menu.has-hover ? Theme.subtle-hover : transparent;
-                            accessible-role: button;
-                            accessible-label: "Open Preferences";
-                            accessible-action-default => { root.open-preferences(); }
-                            Icon { commands: Icons.menu; size: 18px; }
-                            menu := TouchArea { clicked => { root.open-preferences(); } }
-                        }
-                    }
-                }
-                HorizontalLayout {
-                    spacing: 0px;
                     Caption {
                         icon: Icons.min;
                         label: "Minimize";
@@ -220,18 +370,19 @@ export component MainWindow inherits Window {
             }
         }
 
-        VerticalLayout {
+        // The round button, the state, and an optional grey line or grey link.
+        if !root.front.panel.shown: VerticalLayout {
             padding-left: 20px;
             padding-right: 20px;
             padding-bottom: 20px;
             padding-top: root.compact ? 10px : 28px;
-            alignment: start;
             HorizontalLayout {
                 alignment: center;
                 BigButton {
                     look: root.front.look;
                     label: root.front.label;
-                    progress: root.front.indeterminate ? -1 : root.front.progress;
+                    name: root.front.state;
+                    progress: root.front.progress;
                     compact: root.compact;
                     clicked => { root.button-pressed(); }
                 }
@@ -245,28 +396,148 @@ export component MainWindow inherits Window {
                 horizontal-alignment: center;
                 accessible-live-region: polite;
             }
-            if root.front.line != "": Text {
-                text: root.front.line;
-                font-size: 14px;
-                color: Theme.text-secondary;
+            if root.front.line != "" && !root.front.cancel: VerticalLayout {
+                padding-left: 10px;
+                padding-right: 10px;
+                // A fixed width, so the wrapped height counts in the window's fitted height.
+                Text {
+                    width: 300px;
+                    text: root.front.line;
+                    font-size: 14px;
+                    color: Theme.text-secondary;
+                    horizontal-alignment: center;
+                    wrap: word-wrap;
+                }
+            }
+            // Searching: the line keeps to one row, with a small × after it.
+            if root.front.line != "" && root.front.cancel: HorizontalLayout {
+                alignment: center;
+                spacing: 2px;
+                Text {
+                    text: root.front.line;
+                    font-size: 14px;
+                    color: Theme.text-secondary;
+                    vertical-alignment: center;
+                }
+                VerticalLayout {
+                    alignment: center;
+                    IconButton {
+                        width: 24px;
+                        height: 24px;
+                        icon: Icons.x;
+                        icon-size: 14px;
+                        label: "Cancel the search";
+                        clicked => { root.action("cancel-search"); }
+                    }
+                }
+            }
+            if root.front.note != "": HorizontalLayout {
+                alignment: center;
+                padding-top: 4px;
+                NoteLink {
+                    text: root.front.note;
+                    chevron: true;
+                    clicked => { root.action(root.front.note-action); }
+                }
+            }
+            if root.front.dock: Dock {
+                front: root.front;
+                compact: root.compact;
+                prefs-open: root.prefs-open;
+                action(a) => { root.action(a); }
+            }
+        }
+
+        // The panel: an icon (or the setup ring), a title, one sentence and the action.
+        if root.front.panel.shown: VerticalLayout {
+            padding-left: 20px;
+            padding-right: 20px;
+            padding-bottom: 20px;
+            padding-top: root.compact ? 16px : 36px;
+            accessible-role: groupbox;
+            accessible-label: root.front.panel.title;
+            accessible-description: root.front.panel.text;
+            HorizontalLayout {
+                alignment: center;
+                if !root.front.panel.ring: PanelIcon {
+                    icon: root.front.panel.icon;
+                    tone: root.front.panel.tone;
+                }
+                if root.front.panel.ring: Ring {
+                    progress: root.front.progress;
+                    spin: root.front.indeterminate;
+                }
+            }
+            Rectangle { height: root.compact ? 12px : 20px; }
+            Text {
+                width: 320px;
+                text: root.front.panel.title;
+                font-size: 20px;
+                font-weight: 600;
+                color: Theme.text;
                 horizontal-alignment: center;
                 wrap: word-wrap;
+                accessible-live-region: root.front.panel.tone == Kind.error ? AccessibleLiveness.assertive : AccessibleLiveness.polite;
             }
-            if root.front.progress >= 0 || root.front.indeterminate: HorizontalLayout {
+            if root.front.panel.text != "": VerticalLayout {
+                padding-left: 15px;
+                padding-right: 15px;
+                padding-top: 4px;
+                // A fixed width, so the wrapped height counts in the window's fitted height.
+                Text {
+                    width: 290px;
+                    text: root.front.panel.text;
+                    font-size: 14px;
+                    color: Theme.text-secondary;
+                    horizontal-alignment: center;
+                    wrap: word-wrap;
+                }
+            }
+            // Every main-window button is 136 px wide, centred, 8 px apart (D-f).
+            if root.front.panel.primary != "" || root.front.panel.secondary != "": HorizontalLayout {
                 alignment: center;
-                padding-top: 10px;
-                ThinBar {
-                    progress: root.front.progress;
-                    indeterminate: root.front.indeterminate;
+                spacing: 8px;
+                padding-top: 20px;
+                if root.front.panel.primary != "": Btn {
+                    width: 136px;
+                    text: root.front.panel.primary;
+                    primary: true;
+                    clicked => { root.action(root.front.panel.primary-action); }
+                }
+                if root.front.panel.secondary != "": Btn {
+                    width: 136px;
+                    text: root.front.panel.secondary;
+                    clicked => { root.action(root.front.panel.secondary-action); }
                 }
             }
-            if root.front.message.shown: VerticalLayout {
-                padding-top: root.compact ? 12px : 16px;
-                InfoBar {
-                    data: root.front.message;
-                    compact: root.compact;
-                    action(a) => { root.action(a); }
+            if root.front.panel.howto-bold != "": HorizontalLayout {
+                alignment: center;
+                padding-top: 12px;
+                NoteLink {
+                    text: root.howto ? "Hide the steps" : "How to stop it yourself";
+                    font-size: 13px;
+                    accessible-expandable: true;
+                    accessible-expanded: root.howto;
+                    clicked => { root.howto = !root.howto; }
                 }
+            }
+            if root.front.panel.howto-bold != "" && root.howto: VerticalLayout {
+                padding-left: 15px;
+                padding-right: 15px;
+                padding-top: 4px;
+                StyledText {
+                    width: 290px;
+                    text: @markdown("In Task Manager, open Details, select **\{root.front.panel.howto-bold}** and press End task.");
+                    default-font-size: 14px;
+                    default-color: Theme.text-secondary;
+                    horizontal-alignment: center;
+                }
+            }
+            if root.front.dock: Dock {
+                front: root.front;
+                compact: root.compact;
+                prefs-open: root.prefs-open;
+                action(a) => { root.action(a); }
             }
         }
     }

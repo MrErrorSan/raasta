@@ -2,8 +2,10 @@
 //!
 //! The controller starts the strategy an event returns (`Some(id)`), probes, and feeds the outcomes back to `check`.
 
-use crate::Outcome;
-use std::collections::BTreeMap;
+use crate::{opens, Outcome};
+
+/// The None pin (D-h): Raasta stays on and runs no engine.
+pub const NO_METHOD: &str = "none";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Conn {
@@ -20,6 +22,8 @@ pub enum Conn {
     NoInternet,
     /// Connected with no test sites: "On", never checked (A7).
     Unchecked,
+    /// On with the None pin: nothing runs, nothing is checked (D-h).
+    NoMethod,
 }
 
 #[derive(Default)]
@@ -27,6 +31,8 @@ pub struct Chain {
     pub state: Conn,
     /// The last ranking in rank order: (id, passed). Invalid strategies left out.
     pub ranked: Vec<(String, bool)>,
+    /// No full ranking yet: every method in `ranked` is a walk candidate, in order (QS2, QS5).
+    pub unranked: bool,
     pub tests: Vec<String>,
     /// Never auto-replaced (A8).
     pub pinned: Option<String>,
@@ -36,9 +42,10 @@ pub struct Chain {
     pub demoted: Vec<(String, Vec<String>)>,
     /// Test sites that don't get through now.
     pub failing: Vec<String>,
-    misses: BTreeMap<String, u32>,
     walk: Vec<String>,
     from_connect: bool,
+    /// The quick start: a failed check walks whatever `pinned` and `fallback` say (QS3).
+    quick: bool,
 }
 
 impl Chain {
@@ -60,14 +67,34 @@ impl Chain {
     }
 
     /// The strategy Connect starts: the pinned one, else `prefer`, else the top-ranked.
+    /// With the None pin nothing starts (D-h).
     pub fn connect(&mut self, prefer: Option<&str>) -> Option<String> {
+        self.quick = false;
+        if self.pinned.as_deref() == Some(NO_METHOD) {
+            self.current = None;
+            self.failing.clear();
+            self.walk.clear();
+            self.state = Conn::NoMethod;
+            return None;
+        }
         let id = self
             .pinned
             .clone()
             .or(prefer.map(String::from))
             .or_else(|| self.order().first().map(|s| s.to_string()))?;
+        self.start(id)
+    }
+
+    /// First start: the first method in order; the walk stops at the first that opens every test site (QS2–QS4).
+    pub fn quick_start(&mut self) -> Option<String> {
+        let id = self.order().first().map(|s| s.to_string())?;
+        let id = self.start(id);
+        self.quick = true;
+        id
+    }
+
+    fn start(&mut self, id: String) -> Option<String> {
         self.current = Some(id.clone());
-        self.misses.clear();
         self.failing.clear();
         self.walk.clear();
         self.state = Conn::Connecting;
@@ -76,15 +103,16 @@ impl Chain {
 
     pub fn disconnect(&mut self) {
         self.state = Conn::Off;
+        self.quick = false;
         self.failing.clear();
         self.walk.clear();
     }
 
-    /// One round of probes. While connecting or walking one miss fails a site; after that, two in a row (A6).
-    /// A connect check probes every test site (A1), a health round only the blocked ones.
+    /// One check decides (D-j): a test site fails when fewer than 2 of its 3 probes get through.
+    /// A connect check probes every test site (A1), a health round may probe only some: the rest don't fail.
     /// Only test sites count; every probe Unreachable is No internet: no switch, nothing demoted.
     pub fn check(&mut self, outcomes: &[(String, Outcome)]) -> Option<String> {
-        if self.state == Conn::Off {
+        if matches!(self.state, Conn::Off | Conn::NoMethod) {
             return None;
         }
         if self.tests.is_empty() {
@@ -94,30 +122,22 @@ impl Chain {
         if !outcomes.is_empty() && outcomes.iter().all(|(_, o)| *o == Outcome::Unreachable) {
             self.state = Conn::NoInternet;
             self.walk.clear();
+            self.quick = false;
             return None;
         }
-        let one_round = matches!(self.state, Conn::Connecting | Conn::FallingBack);
-        if !one_round {
-            // A health round probes only the blocked test sites (A6): a site it leaves out has no misses.
-            self.misses.retain(|site, _| outcomes.iter().any(|(s, _)| s == site));
-        }
-        for (site, o) in outcomes.iter().filter(|(s, _)| self.tests.contains(s)) {
-            let m = self.misses.entry(site.clone()).or_default();
-            *m = match (o.is_through(), one_round) {
-                (true, _) => 0,
-                (false, true) => 2,
-                (false, false) => *m + 1,
-            };
-        }
         self.failing = (self.tests.iter())
-            .filter(|t| self.misses.get(*t).is_some_and(|m| *m >= 2))
+            .filter(|t| {
+                let os: Vec<Outcome> = (outcomes.iter()).filter(|(s, _)| s == *t).map(|(_, o)| *o).collect();
+                !os.is_empty() && !opens(&os)
+            })
             .cloned()
             .collect();
         if self.failing.is_empty() {
             self.state = match self.state {
-                Conn::FallingBack | Conn::Switched => Conn::Switched,
+                Conn::FallingBack | Conn::Switched if !self.quick => Conn::Switched,
                 _ => Conn::Connected,
             };
+            self.quick = false;
             return None;
         }
         match self.state {
@@ -135,20 +155,11 @@ impl Chain {
         self.fail()
     }
 
-    /// "Try the next method" (Trouble, switching off): the walk, asked for by the user.
-    pub fn try_next(&mut self) -> Option<String> {
-        let cur = self.current.clone()?;
-        self.from_connect = false;
-        self.walk = self.candidates(&cur);
-        self.demote(&cur);
-        self.step()
-    }
-
     fn fail(&mut self) -> Option<String> {
         let cur = self.current.clone()?;
         match self.state {
             Conn::FallingBack => {}
-            s if self.pinned.is_some() || !self.fallback => {
+            s if !self.quick && (self.pinned.is_some() || !self.fallback) => {
                 self.state = if s == Conn::Connecting {
                     Conn::SomeFail
                 } else {
@@ -157,7 +168,7 @@ impl Chain {
                 return None;
             }
             s => {
-                self.from_connect = s == Conn::Connecting;
+                self.from_connect = s == Conn::Connecting && !self.quick;
                 self.walk = self.candidates(&cur);
             }
         }
@@ -165,10 +176,10 @@ impl Chain {
         self.step()
     }
 
-    /// Passing strategies after `cur`, then wrapping to the ones before it; demoted ones last.
+    /// Passing strategies (every one when unranked) after `cur`, then wrapping to the ones before it; demoted ones last.
     fn candidates(&self, cur: &str) -> Vec<String> {
         let passing: Vec<&str> = (self.order().into_iter())
-            .filter(|id| self.ranked.iter().any(|(r, p)| r == id && *p))
+            .filter(|id| self.unranked || self.ranked.iter().any(|(r, p)| r == id && *p))
             .collect();
         let i = passing.iter().position(|id| *id == cur).map_or(0, |i| i + 1);
         let mut v: Vec<String> = (passing[i..].iter().chain(&passing[..i]))
@@ -188,6 +199,8 @@ impl Chain {
     /// The next candidate, or: none passes. In Trouble the last method keeps running (A5).
     fn step(&mut self) -> Option<String> {
         if self.walk.is_empty() {
+            // The quick start's walk is over: later failures follow the pin and "Switch automatically".
+            self.quick = false;
             self.state = if self.from_connect {
                 Conn::SomeFail
             } else {
@@ -225,8 +238,26 @@ mod tests {
         c
     }
 
+    /// No ranking yet: a, b, c in catalogue order, none passing; test sites x.com and da.
+    fn unranked() -> Chain {
+        Chain {
+            ranked: ["a", "b", "c"].iter().map(|s| (s.to_string(), false)).collect(),
+            unranked: true,
+            tests: vec!["x.com".into(), "da".into()],
+            fallback: true,
+            ..Chain::default()
+        }
+    }
+
+    /// One check: each site probed 3 times with the same outcome.
     fn round(x: Outcome, da: Outcome) -> Vec<(String, Outcome)> {
-        vec![("x.com".into(), x), ("da".into(), da)]
+        probes([x; 3], [da; 3])
+    }
+
+    fn probes(x: [Outcome; 3], da: [Outcome; 3]) -> Vec<(String, Outcome)> {
+        (0..3)
+            .flat_map(|i| [("x.com".to_string(), x[i]), ("da".to_string(), da[i])])
+            .collect()
     }
 
     #[test]
@@ -267,13 +298,12 @@ mod tests {
     }
 
     #[test]
-    fn chain_one_miss_is_ok_two_in_a_row_fail_else_a_blip_switches_methods() {
+    fn chain_health_2_of_3_keeps_and_1_of_3_falls_back_in_one_check_else_a_blip_switches_or_a_broken_method_stays_an_hour(
+    ) {
         let mut c = connected();
-        assert_eq!(c.check(&round(T, B)), None);
+        assert_eq!(c.check(&probes([T; 3], [T, B, T])), None);
         assert_eq!(c.state, Conn::Connected);
-        assert_eq!(c.check(&round(T, T)), None);
-        assert_eq!(c.check(&round(T, B)), None);
-        assert_eq!(c.check(&round(T, B)).as_deref(), Some("b"));
+        assert_eq!(c.check(&probes([T; 3], [B, T, B])).as_deref(), Some("b"));
         assert_eq!(c.state, Conn::FallingBack);
         assert_eq!(c.failing, vec!["da".to_string()]);
     }
@@ -293,7 +323,6 @@ mod tests {
     #[test]
     fn chain_demoted_sorts_after_passing_until_the_next_ranking_else_fallback_keeps_coming_back_to_it() {
         let mut c = connected();
-        c.check(&round(B, T));
         assert_eq!(c.check(&round(B, T)).as_deref(), Some("b"));
         c.check(&round(T, T));
         assert_eq!(c.order(), ["b", "c", "d", "a", "e"]);
@@ -308,18 +337,15 @@ mod tests {
     fn chain_fallback_off_goes_to_trouble_with_no_change_else_raasta_switches_against_the_users_choice() {
         let mut c = connected();
         c.fallback = false;
-        c.check(&round(B, T));
         assert_eq!(c.check(&round(B, T)), None);
         assert_eq!(c.state, Conn::Trouble { all_failing: false });
         assert_eq!(c.current.as_deref(), Some("a"));
         assert!(c.demoted.is_empty());
-        assert_eq!(c.try_next().as_deref(), Some("b"));
     }
 
     #[test]
     fn chain_all_failing_is_trouble_with_the_last_method_kept_else_raasta_loops_or_turns_off() {
         let mut c = connected();
-        c.check(&round(B, B));
         let mut started = vec![c.check(&round(B, B)).unwrap()];
         while let Some(id) = c.check(&round(B, B)) {
             started.push(id);
@@ -343,8 +369,77 @@ mod tests {
         assert_eq!(c.start_failed(), None);
         assert_eq!(c.current.as_deref(), Some("e"));
         c.state = Conn::Connected;
-        c.check(&round(B, T));
         assert_eq!(c.check(&round(B, T)), None);
         assert_eq!(c.state, Conn::Trouble { all_failing: false });
+    }
+
+    #[test]
+    fn chain_quick_start_walks_with_fallback_off_and_stops_at_the_first_passing_else_first_start_keeps_a_broken_method()
+    {
+        let mut c = unranked();
+        c.fallback = false;
+        assert_eq!(c.quick_start().as_deref(), Some("a"));
+        assert_eq!(c.state, Conn::Connecting);
+        assert_eq!(c.check(&round(B, T)).as_deref(), Some("b"));
+        assert_eq!(c.check(&round(T, T)), None);
+        assert_eq!(c.state, Conn::Connected);
+        assert_eq!(c.current.as_deref(), Some("b"));
+        // Landed: switching off applies again, so a later failure doesn't walk.
+        assert_eq!(c.check(&round(B, T)), None);
+        assert_eq!(c.state, Conn::Trouble { all_failing: false });
+        assert_eq!(c.current.as_deref(), Some("b"));
+    }
+
+    #[test]
+    fn chain_quick_start_with_no_method_opening_is_trouble_all_failing_else_first_start_ends_nowhere() {
+        let mut c = unranked();
+        assert_eq!(c.quick_start().as_deref(), Some("a"));
+        assert_eq!(c.check(&round(B, T)).as_deref(), Some("b"));
+        assert_eq!(c.start_failed().as_deref(), Some("c"));
+        assert_eq!(c.check(&round(T, B)), None);
+        assert_eq!(c.state, Conn::Trouble { all_failing: true });
+    }
+
+    #[test]
+    fn chain_quick_start_ends_at_no_internet_else_a_later_failure_walks_against_switching_off() {
+        let mut c = unranked();
+        c.fallback = false;
+        c.quick_start();
+        assert_eq!(c.check(&round(U, U)), None);
+        assert_eq!(c.state, Conn::NoInternet);
+        assert_eq!(c.check(&round(B, T)), None, "switching is off: no walk");
+        assert_eq!(c.state, Conn::Trouble { all_failing: false });
+    }
+
+    #[test]
+    fn chain_unranked_order_is_catalogue_order_and_every_method_is_a_candidate_else_ptcl_is_not_tried_first() {
+        let mut c = unranked();
+        assert_eq!(c.order(), ["a", "b", "c"]);
+        assert_eq!(c.connect(None).as_deref(), Some("a"));
+        assert_eq!(c.check(&round(B, T)).as_deref(), Some("b"));
+        assert_eq!(c.check(&round(B, T)).as_deref(), Some("c"));
+        // Ranked, a failing method is no candidate: the walk ends at once.
+        let mut r = unranked();
+        r.unranked = false;
+        r.connect(None);
+        assert_eq!(r.check(&round(B, T)), None);
+        assert_eq!(r.state, Conn::SomeFail);
+    }
+
+    #[test]
+    fn chain_none_pin_runs_nothing_and_ignores_checks_else_raasta_switches_away_from_none() {
+        let mut c = connected();
+        c.pinned = Some(NO_METHOD.into());
+        c.failing = vec!["da".into()];
+        assert_eq!(c.connect(None), None);
+        assert_eq!(c.state, Conn::NoMethod);
+        assert!(c.failing.is_empty() && c.current.is_none());
+        assert_eq!(c.check(&round(B, B)), None);
+        assert_eq!(c.check(&round(U, U)), None);
+        assert_eq!(c.state, Conn::NoMethod);
+        assert!(c.failing.is_empty() && c.demoted.is_empty());
+        c.disconnect();
+        assert_eq!(c.check(&round(B, B)), None);
+        assert_eq!(c.state, Conn::Off);
     }
 }
